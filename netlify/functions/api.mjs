@@ -38,7 +38,8 @@ const RPC_NAME_RE = /^[a-z_][a-z0-9_]*$/;
 const REPORT_STATUS_LABELS = {
   0: "未处理",
   1: "处理中",
-  2: "处理完毕",
+  2: "处理完成",
+  3: "驳回",
 };
 const AVATAR_TYPES = {
   "image/jpeg": "jpg",
@@ -280,7 +281,7 @@ function requireUuid(value, label) {
 
 function reportStatusFromRow(row) {
   const status = Number(row && row.status);
-  return status === 1 || status === 2 ? status : 0;
+  return Number.isInteger(status) && status >= 0 && status <= 3 ? status : 0;
 }
 
 function reportFromRow(row) {
@@ -614,6 +615,20 @@ async function reportStatus(request) {
   return json({ report: reportFromRow(row) }, 200);
 }
 
+async function myReports(request) {
+  const { user } = await getSessionUser(request);
+  if (!user) {
+    throw new ApiError(401, MESSAGES.unauthenticated, "UNAUTHENTICATED");
+  }
+  const userId = requireUuid(user.id, "my reports");
+  const result = await rest(
+    `reports?reporter_id=eq.${encodeFilterValue(userId)}&select=id,reported_id,details,status,created_at&order=created_at.desc&limit=50`
+  );
+  const rows = must(result, "read my reports");
+  const reports = (Array.isArray(rows) ? rows : []).map(reportFromRow);
+  return json({ reports }, 200);
+}
+
 async function updateProfile(request) {
   const { user } = await getSessionUser(request);
   if (!user) {
@@ -793,6 +808,12 @@ async function handleRequest(request) {
         throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
       }
       return await reportStatus(request);
+    }
+    if (route === "my-reports") {
+      if (method !== "GET" && method !== "HEAD") {
+        throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      }
+      return await myReports(request);
     }
     if (route === "profile") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");

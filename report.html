@@ -105,6 +105,7 @@
               <div class="auth-tabs report-tabs" id="reportTabs" data-mode="submit" role="tablist" aria-label="举报功能切换">
                 <button type="button" class="auth-tab" id="reportTabSubmit" role="tab" aria-selected="true" aria-controls="reportSubmitView" data-report-tab="submit">提交举报</button>
                 <button type="button" class="auth-tab" id="reportTabQuery" role="tab" aria-selected="false" aria-controls="reportQueryView" data-report-tab="query">查询进度</button>
+                <button type="button" class="auth-tab" id="reportTabMine" role="tab" aria-selected="false" aria-controls="reportMineView" data-report-tab="mine">我的举报</button>
               </div>
 
               <div id="reportSubmitView">
@@ -280,6 +281,44 @@
                     <p id="queryResultDetails">—</p>
                   </div>
                 </div>
+              </div>
+
+              <div id="reportMineView" hidden>
+                <div class="auth-head">
+                  <div>
+                    <p class="auth-kicker">MY_REPORTS // 我的举报记录</p>
+                    <h2>我的举报</h2>
+                    <p class="auth-sub">这里只显示当前登录成员提交的举报记录，可查看完整编号、被举报人、处理情况和详情。</p>
+                  </div>
+                  <span class="auth-step" aria-hidden="true">M</span>
+                </div>
+
+                <div class="report-mine-login" id="reportMineLogin" hidden>
+                  <p>登录后才能查看你提交的举报记录。</p>
+                  <a class="btn btn-primary" href="login.html?next=report.html">
+                    <span>前往成员入口登录</span>
+                    <svg class="arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M5 12h13.5M13 6.5l5.5 5.5L13 17.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </a>
+                </div>
+
+                <div class="report-mine-loading report-loading" id="reportMineLoading" hidden>
+                  <span class="report-loader" aria-hidden="true"></span>
+                  <span>正在读取举报记录…</span>
+                </div>
+
+                <div class="form-alert report-alert" id="reportMineAlert" role="alert" hidden>
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.7" stroke="currentColor" stroke-width="1.7"/>
+                    <path d="M12 7.6v5.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                    <circle cx="12" cy="16.3" r="1.05" fill="currentColor"/>
+                  </svg>
+                  <span id="reportMineAlertText"></span>
+                </div>
+
+                <div class="report-mine-list" id="reportMineList" hidden></div>
+                <p class="report-mine-empty" id="reportMineEmpty" hidden>还没有提交过举报记录。</p>
               </div>
             </section>
           </div>

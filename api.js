@@ -106,6 +106,11 @@
     return data.report;
   }
 
+  async function getMyReports() {
+    const data = await request("/my-reports");
+    return Array.isArray(data.reports) ? data.reports : [];
+  }
+
   async function updateProfile(displayName) {
     const data = await request("/profile", {
       method: "POST",
@@ -130,6 +135,7 @@
     logout,
     submitReport,
     getReportStatus,
+    getMyReports,
     updateProfile,
     uploadAvatar,
     ApiError,

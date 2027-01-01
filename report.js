@@ -54,6 +54,14 @@
     queryResultStatus: document.getElementById("queryResultStatus"),
     queryResultCreated: document.getElementById("queryResultCreated"),
     queryResultDetails: document.getElementById("queryResultDetails"),
+    reportTabMine: document.getElementById("reportTabMine"),
+    reportMineView: document.getElementById("reportMineView"),
+    reportMineLogin: document.getElementById("reportMineLogin"),
+    reportMineLoading: document.getElementById("reportMineLoading"),
+    reportMineAlert: document.getElementById("reportMineAlert"),
+    reportMineAlertText: document.getElementById("reportMineAlertText"),
+    reportMineList: document.getElementById("reportMineList"),
+    reportMineEmpty: document.getElementById("reportMineEmpty"),
     toast: document.getElementById("toast"),
   };
 
@@ -62,6 +70,7 @@
     loading: false,
     checking: false,
     querying: false,
+    mineLoading: false,
     tab: "submit",
   };
 
@@ -71,7 +80,8 @@
   const reportStatusLabels = {
     0: "未处理",
     1: "处理中",
-    2: "处理完毕",
+    2: "处理完成",
+    3: "驳回",
   };
   const dateTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
     year: "numeric",
@@ -227,6 +237,7 @@
     el.reportLoading.hidden = true;
     el.reportLoginPrompt.hidden = true;
     el.reportFormWrap.hidden = false;
+    if (state.tab === "mine") refreshMineView();
   }
 
   function showLoggedOut() {
@@ -240,16 +251,20 @@
       true,
       false
     );
+    if (state.tab === "mine") refreshMineView();
   }
 
   /* ---------- 举报 / 查询切换 ---------- */
   function setReportTab(tab) {
-    state.tab = tab === "query" ? "query" : "submit";
+    state.tab = tab === "query" ? "query" : tab === "mine" ? "mine" : "submit";
     el.reportTabs.dataset.mode = state.tab;
     el.reportTabSubmit.setAttribute("aria-selected", String(state.tab === "submit"));
     el.reportTabQuery.setAttribute("aria-selected", String(state.tab === "query"));
+    el.reportTabMine.setAttribute("aria-selected", String(state.tab === "mine"));
     el.reportSubmitView.hidden = state.tab !== "submit";
     el.reportQueryView.hidden = state.tab !== "query";
+    el.reportMineView.hidden = state.tab !== "mine";
+    if (state.tab === "mine") refreshMineView();
   }
 
   function clearQueryInputError() {
@@ -285,7 +300,10 @@
 
   function renderQueryResult(report) {
     const statusValue = Number(report.status);
-    const status = statusValue === 1 || statusValue === 2 ? statusValue : 0;
+    const status =
+      Number.isInteger(statusValue) && statusValue >= 0 && statusValue <= 3
+        ? statusValue
+        : 0;
     const label = reportStatusLabels[status];
     el.queryResultId.textContent = report.id || "—";
     el.queryResultReportedId.textContent = report.reportedId || "—";
@@ -336,6 +354,117 @@
         const message = error && error.message ? error.message : "查询失败，请稍后再试。";
         if (isConnectionError(error)) markServiceIssue(message);
         showQueryAlert(message);
+      });
+  }
+
+  function reportStatusValue(report) {
+    const value = Number(report && report.status);
+    return Number.isInteger(value) && value >= 0 && value <= 3 ? value : 0;
+  }
+
+  function clearMineAlert() {
+    el.reportMineAlert.hidden = true;
+    el.reportMineAlertText.textContent = "";
+  }
+
+  function showMineAlert(message) {
+    el.reportMineAlertText.textContent = message;
+    el.reportMineAlert.hidden = false;
+  }
+
+  function makeNode(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function renderMineList(reports) {
+    el.reportMineList.replaceChildren();
+    reports.forEach(function (report) {
+      const statusValue = reportStatusValue(report);
+      const statusLabel = reportStatusLabels[statusValue];
+      const card = makeNode("article", "report-mine-card");
+      const head = makeNode("div", "report-mine-head");
+      head.append(
+        makeNode("span", "report-mine-id", "#" + (report.id || "—")),
+        makeNode("span", "query-status status-" + statusValue, statusLabel)
+      );
+
+      const facts = makeNode("dl", "report-mine-facts");
+      [
+        ["被举报人", report.reportedId || "—"],
+        ["提交时间", formatDateTime(report.createdAt)],
+        ["处理情况", statusLabel],
+      ].forEach(function (item) {
+        const row = makeNode("div");
+        row.append(makeNode("dt", "", item[0]), makeNode("dd", "", item[1]));
+        facts.appendChild(row);
+      });
+
+      const details = makeNode(
+        "p",
+        "report-mine-details",
+        report.details || "（无补充详情）"
+      );
+      const actions = makeNode("div", "report-mine-actions");
+      const button = makeNode("button", "btn btn-outline report-mine-query", "查看这条进度");
+      button.type = "button";
+      button.setAttribute("data-report-id", report.id || "");
+      actions.appendChild(button);
+      card.append(head, facts, details, actions);
+      el.reportMineList.appendChild(card);
+    });
+  }
+
+  function refreshMineView() {
+    if (!state.account) {
+      el.reportMineLogin.hidden = false;
+      el.reportMineLoading.hidden = true;
+      el.reportMineList.hidden = true;
+      el.reportMineEmpty.hidden = true;
+      clearMineAlert();
+      return;
+    }
+    el.reportMineLogin.hidden = true;
+    loadMyReports();
+  }
+
+  function loadMyReports() {
+    if (state.mineLoading) return;
+    if (typeof AuthAPI === "undefined" || typeof AuthAPI.getMyReports !== "function") {
+      showMineAlert("我的举报功能还没有加载好，请刷新页面后再试。");
+      return;
+    }
+    state.mineLoading = true;
+    el.reportMineLogin.hidden = true;
+    el.reportMineLoading.hidden = false;
+    el.reportMineList.hidden = true;
+    el.reportMineEmpty.hidden = true;
+    clearMineAlert();
+    Promise.resolve(AuthAPI.getMyReports())
+      .then(function (reports) {
+        state.mineLoading = false;
+        el.reportMineLoading.hidden = true;
+        if (!state.account) return;
+        if (!Array.isArray(reports) || reports.length === 0) {
+          el.reportMineEmpty.hidden = false;
+          return;
+        }
+        renderMineList(reports);
+        el.reportMineList.hidden = false;
+      })
+      .catch(function (error) {
+        state.mineLoading = false;
+        el.reportMineLoading.hidden = true;
+        if (error && error.code === "UNAUTHENTICATED") {
+          markServiceOnline();
+          showLoggedOut();
+          return;
+        }
+        const message = error && error.message ? error.message : "读取举报记录失败，请稍后再试。";
+        if (isConnectionError(error)) markServiceIssue(message);
+        showMineAlert(message);
       });
   }
 
@@ -486,6 +615,17 @@
       clearQueryInputError();
       clearQueryAlert();
       el.reportQueryResult.hidden = true;
+    });
+    el.reportMineList.addEventListener("click", function (event) {
+      const button = event.target.closest("[data-report-id]");
+      if (!button) return;
+      const reportId = button.getAttribute("data-report-id");
+      if (!reportId) return;
+      el.reportQueryId.value = reportId;
+      clearQueryInputError();
+      clearQueryAlert();
+      setReportTab("query");
+      el.reportQueryButton.click();
     });
 
     ["reportedId", "reportDetails"].forEach(function (name) {
