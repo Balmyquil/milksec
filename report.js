@@ -84,7 +84,7 @@
   const reportStatusLabels = {
     0: "未处理",
     1: "处理中",
-    2: "处理完成",
+    2: "处理完毕",
     3: "驳回",
   };
   const dateTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
@@ -409,7 +409,7 @@
       if (statusValue === 2 || statusValue === 3) {
         factItems.push(
           ["处理人", report.handler || "—"],
-          ["处理结果", report.result || "—"]
+          ["处理详情", report.result || "—"]
         );
       }
       factItems.forEach(function (item) {

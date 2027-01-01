@@ -38,7 +38,7 @@ const RPC_NAME_RE = /^[a-z_][a-z0-9_]*$/;
 const REPORT_STATUS_LABELS = {
   0: "未处理",
   1: "处理中",
-  2: "处理完成",
+  2: "处理完毕",
   3: "驳回",
 };
 const AVATAR_TYPES = {
