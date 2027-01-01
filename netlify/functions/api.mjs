@@ -28,7 +28,7 @@
 import { createHash, randomBytes } from "node:crypto";
 
 const SESSION_COOKIE = "milksec_session";
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
+const SESSION_TTL_SECONDS = 60 * 60 * 12;
 const MAX_BODY_BYTES = 16 * 1024;
 const AVATAR_BUCKET = "images";
 const MAX_AVATAR_BYTES = 4 * 1024 * 1024;
@@ -336,13 +336,16 @@ async function getSessionUser(request) {
 
   const hash = hashToken(token);
   const sessionResult = await rest(
-    `sessions?token_hash=eq.${encodeURIComponent(hash)}&select=user_id,expires_at&limit=1`
+    `sessions?token_hash=eq.${encodeURIComponent(hash)}&select=user_id,created_at,expires_at&limit=1`
   );
   const sessions = must(sessionResult, "read session");
   const session = Array.isArray(sessions) ? sessions[0] : null;
   if (!session) return { user: null, token };
 
-  if (!session.expires_at || Date.parse(session.expires_at) <= Date.now()) {
+  const createdAt = Date.parse(session.created_at || "");
+  const expiredByAge =
+    !Number.isFinite(createdAt) || Date.now() - createdAt >= SESSION_TTL_SECONDS * 1000;
+  if (!session.expires_at || Date.parse(session.expires_at) <= Date.now() || expiredByAge) {
     await rest(`sessions?token_hash=eq.${encodeURIComponent(hash)}`, {
       method: "DELETE",
       headers: { Prefer: "return=minimal" },
