@@ -5,3 +5,4 @@
 .wrangler/
 .netlify/
 node_modules/
+DEPLOY.md

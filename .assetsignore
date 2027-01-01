@@ -5,6 +5,7 @@ netlify.toml
 netlify/
 functions/
 README.md
+DEPLOY.md
 supabase-setup.sql
 .env.example
 .gitignore
