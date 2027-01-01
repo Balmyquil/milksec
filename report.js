@@ -319,7 +319,9 @@
     el.queryHandlerRow.hidden = !hasHandler;
     el.queryResultRow.hidden = !finalized;
     el.queryResultHandler.textContent = hasHandler ? report.handler || "—" : "—";
-    el.queryResultResult.textContent = finalized ? report.result || "—" : "—";
+    el.queryResultResult.textContent = finalized
+      ? report.result || "处理人未设置反馈"
+      : "—";
     el.queryResultCreated.textContent = formatDateTime(report.createdAt);
     el.queryResultDetails.textContent = report.details || "（无补充详情）";
     el.reportQueryResult.hidden = false;
@@ -411,7 +413,7 @@
         factItems.push(["处理人", report.handler || "—"]);
       }
       if (statusValue === 2 || statusValue === 3) {
-        factItems.push(["处理详情", report.result || "—"]);
+        factItems.push(["处理详情", report.result || "处理人未设置反馈"]);
       }
       factItems.forEach(function (item) {
         const row = makeNode("div");
