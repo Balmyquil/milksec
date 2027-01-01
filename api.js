@@ -101,6 +101,11 @@
     return data.report;
   }
 
+  async function getReportStatus(reportId) {
+    const data = await request("/report-status?id=" + encodeURIComponent(reportId));
+    return data.report;
+  }
+
   async function updateProfile(displayName) {
     const data = await request("/profile", {
       method: "POST",
@@ -124,6 +129,7 @@
     login,
     logout,
     submitReport,
+    getReportStatus,
     updateProfile,
     uploadAvatar,
     ApiError,

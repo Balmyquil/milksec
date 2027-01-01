@@ -34,6 +34,26 @@
     reportAlertText: document.getElementById("reportAlertText"),
     reportResult: document.getElementById("reportResult"),
     reportResultText: document.getElementById("reportResultText"),
+    reportTabs: document.getElementById("reportTabs"),
+    reportTabSubmit: document.getElementById("reportTabSubmit"),
+    reportTabQuery: document.getElementById("reportTabQuery"),
+    reportSubmitView: document.getElementById("reportSubmitView"),
+    reportQueryView: document.getElementById("reportQueryView"),
+    reportQueryForm: document.getElementById("reportQueryForm"),
+    reportQueryField: document.getElementById("reportQueryField"),
+    reportQueryId: document.getElementById("reportQueryId"),
+    reportQueryIdError: document.getElementById("reportQueryIdError"),
+    reportQueryButton: document.getElementById("reportQueryButton"),
+    reportQueryLabel: document.getElementById("reportQueryLabel"),
+    reportQueryAlert: document.getElementById("reportQueryAlert"),
+    reportQueryAlertText: document.getElementById("reportQueryAlertText"),
+    reportQueryResult: document.getElementById("reportQueryResult"),
+    queryStatusBadge: document.getElementById("queryStatusBadge"),
+    queryResultId: document.getElementById("queryResultId"),
+    queryResultReportedId: document.getElementById("queryResultReportedId"),
+    queryResultStatus: document.getElementById("queryResultStatus"),
+    queryResultCreated: document.getElementById("queryResultCreated"),
+    queryResultDetails: document.getElementById("queryResultDetails"),
     toast: document.getElementById("toast"),
   };
 
@@ -41,9 +61,33 @@
     account: null,
     loading: false,
     checking: false,
+    querying: false,
+    tab: "submit",
   };
 
   let toastTimer = null;
+  const reportIdPattern =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const reportStatusLabels = {
+    0: "未处理",
+    1: "处理中",
+    2: "处理完毕",
+  };
+  const dateTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+
+  function formatDateTime(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "—";
+    return dateTimeFormatter.format(date).replace(/\//g, ".");
+  }
 
   function charLength(value) {
     return Array.from(value).length;
@@ -198,6 +242,103 @@
     );
   }
 
+  /* ---------- 举报 / 查询切换 ---------- */
+  function setReportTab(tab) {
+    state.tab = tab === "query" ? "query" : "submit";
+    el.reportTabs.dataset.mode = state.tab;
+    el.reportTabSubmit.setAttribute("aria-selected", String(state.tab === "submit"));
+    el.reportTabQuery.setAttribute("aria-selected", String(state.tab === "query"));
+    el.reportSubmitView.hidden = state.tab !== "submit";
+    el.reportQueryView.hidden = state.tab !== "query";
+  }
+
+  function clearQueryInputError() {
+    el.reportQueryField.classList.remove("has-error");
+    el.reportQueryIdError.textContent = "";
+    el.reportQueryId.removeAttribute("aria-invalid");
+  }
+
+  function setQueryInputError(message) {
+    el.reportQueryField.classList.add("has-error");
+    el.reportQueryIdError.textContent = message;
+    el.reportQueryId.setAttribute("aria-invalid", "true");
+  }
+
+  function clearQueryAlert() {
+    el.reportQueryAlert.hidden = true;
+    el.reportQueryAlertText.textContent = "";
+  }
+
+  function showQueryAlert(message) {
+    el.reportQueryResult.hidden = true;
+    el.reportQueryAlertText.textContent = message;
+    el.reportQueryAlert.hidden = false;
+  }
+
+  function setQueryLoading(isLoading) {
+    state.querying = Boolean(isLoading);
+    el.reportQueryButton.disabled = state.querying;
+    el.reportQueryButton.classList.toggle("is-loading", state.querying);
+    el.reportQueryId.disabled = state.querying;
+    el.reportQueryLabel.textContent = state.querying ? "查询中…" : "查询";
+  }
+
+  function renderQueryResult(report) {
+    const statusValue = Number(report.status);
+    const status = statusValue === 1 || statusValue === 2 ? statusValue : 0;
+    const label = reportStatusLabels[status];
+    el.queryResultId.textContent = report.id || "—";
+    el.queryResultReportedId.textContent = report.reportedId || "—";
+    el.queryResultStatus.textContent = label;
+    el.queryStatusBadge.textContent = label;
+    el.queryStatusBadge.className = "query-status status-" + status;
+    el.queryResultCreated.textContent = formatDateTime(report.createdAt);
+    el.queryResultDetails.textContent = report.details || "（无补充详情）";
+    el.reportQueryResult.hidden = false;
+  }
+
+  function handleQuerySubmit(event) {
+    event.preventDefault();
+    if (state.querying) return;
+    clearQueryInputError();
+    clearQueryAlert();
+    el.reportQueryResult.hidden = true;
+
+    const reportId = el.reportQueryId.value.trim().replace(/^#/, "");
+    if (!reportId) {
+      setQueryInputError("请输入举报编号。");
+      el.reportQueryId.focus();
+      return;
+    }
+    if (!reportIdPattern.test(reportId)) {
+      setQueryInputError("举报编号格式不正确，请粘贴完整的 UUID 编号。");
+      el.reportQueryId.focus();
+      return;
+    }
+    if (typeof AuthAPI === "undefined" || typeof AuthAPI.getReportStatus !== "function") {
+      showQueryAlert("查询功能还没有加载好，请刷新页面后再试。");
+      return;
+    }
+
+    setQueryLoading(true);
+    Promise.resolve(AuthAPI.getReportStatus(reportId))
+      .then(function (report) {
+        setQueryLoading(false);
+        markServiceOnline();
+        if (!report || !report.id) {
+          showQueryAlert("没有查到这条举报记录。");
+          return;
+        }
+        renderQueryResult(report);
+      })
+      .catch(function (error) {
+        setQueryLoading(false);
+        const message = error && error.message ? error.message : "查询失败，请稍后再试。";
+        if (isConnectionError(error)) markServiceIssue(message);
+        showQueryAlert(message);
+      });
+  }
+
   async function checkSession() {
     if (state.checking) return;
     state.checking = true;
@@ -289,10 +430,14 @@
         clearInputError("reportedId");
         clearInputError("reportDetails");
         el.reportResultText.textContent = report && report.id
-          ? "举报已提交 · 记录编号 #" + report.id.slice(0, 8) + "…。"
+          ? "举报已提交 · 记录编号：" + report.id + "。请保存完整编号，可在“查询进度”中查看处理情况。"
           : "举报已提交。";
         el.reportResult.hidden = false;
         if (report && report.id) el.reportResult.title = "记录编号：" + report.id;
+        if (report && report.id) {
+          el.reportQueryId.value = report.id;
+          clearQueryInputError();
+        }
         showToast("举报已提交。", "success");
         el.reportedId.focus();
       })
@@ -331,6 +476,17 @@
     el.reportForm.addEventListener("submit", handleSubmit);
     el.reportRetry.addEventListener("click", checkSession);
     el.navLogout.addEventListener("click", handleLogout);
+    el.reportQueryForm.addEventListener("submit", handleQuerySubmit);
+    el.reportTabs.addEventListener("click", function (event) {
+      const button = event.target.closest("[data-report-tab]");
+      if (!button) return;
+      setReportTab(button.getAttribute("data-report-tab"));
+    });
+    el.reportQueryId.addEventListener("input", function () {
+      clearQueryInputError();
+      clearQueryAlert();
+      el.reportQueryResult.hidden = true;
+    });
 
     ["reportedId", "reportDetails"].forEach(function (name) {
       el[name].addEventListener("input", function () {
@@ -350,6 +506,7 @@
 
   function init() {
     bindEvents();
+    setReportTab("submit");
     el.topbar.classList.toggle("is-scrolled", window.scrollY > 8);
     checkSession();
   }

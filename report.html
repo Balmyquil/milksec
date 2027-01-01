@@ -102,6 +102,12 @@
                 <span id="serviceBannerText"></span>
               </div>
 
+              <div class="auth-tabs report-tabs" id="reportTabs" data-mode="submit" role="tablist" aria-label="举报功能切换">
+                <button type="button" class="auth-tab" id="reportTabSubmit" role="tab" aria-selected="true" aria-controls="reportSubmitView" data-report-tab="submit">提交举报</button>
+                <button type="button" class="auth-tab" id="reportTabQuery" role="tab" aria-selected="false" aria-controls="reportQueryView" data-report-tab="query">查询进度</button>
+              </div>
+
+              <div id="reportSubmitView">
               <div class="report-loading" id="reportLoading">
                 <span class="report-loader" aria-hidden="true"></span>
                 <span>正在确认登录状态…</span>
@@ -195,6 +201,85 @@
                     <span id="reportResultText"></span>
                   </p>
                 </form>
+              </div>
+              </div>
+
+              <div id="reportQueryView" hidden>
+                <div class="auth-head">
+                  <div>
+                    <p class="auth-kicker">REPORT_STATUS // 举报进度查询</p>
+                    <h2>查询举报处理情况</h2>
+                    <p class="auth-sub">输入举报成功后显示的完整举报编号，查看被举报人、举报详情与当前处理情况。</p>
+                  </div>
+                  <span class="auth-step" aria-hidden="true">Q</span>
+                </div>
+
+                <form class="report-box report-box-page" id="reportQueryForm" novalidate aria-label="举报进度查询">
+                  <div class="report-head" aria-hidden="true">
+                    <span class="report-module">STATUS_LOOKUP // 查询记录</span>
+                    <span class="report-ledger">reports</span>
+                  </div>
+
+                  <div class="field" id="reportQueryField">
+                    <div class="field-top">
+                      <label for="reportQueryId">举报编号</label>
+                      <span class="field-hint">完整 UUID</span>
+                    </div>
+                    <div class="input-wrap">
+                      <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <circle cx="10.8" cy="10.8" r="6.2" stroke="currentColor" stroke-width="1.7"/>
+                        <path d="m15.5 15.5 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                      </svg>
+                      <input id="reportQueryId" name="reportId" type="text" placeholder="粘贴举报编号" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" aria-describedby="reportQueryIdError">
+                    </div>
+                    <p class="field-error" id="reportQueryIdError"></p>
+                  </div>
+
+                  <div class="report-actions">
+                    <button type="submit" class="btn btn-report" id="reportQueryButton">
+                      <span class="btn-label" id="reportQueryLabel">查询</span>
+                      <span class="spinner" aria-hidden="true"></span>
+                    </button>
+                  </div>
+
+                  <div class="form-alert report-alert" id="reportQueryAlert" role="alert" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <circle cx="12" cy="12" r="8.7" stroke="currentColor" stroke-width="1.7"/>
+                      <path d="M12 7.6v5.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                      <circle cx="12" cy="16.3" r="1.05" fill="currentColor"/>
+                    </svg>
+                    <span id="reportQueryAlertText"></span>
+                  </div>
+                </form>
+
+                <div class="report-query-result" id="reportQueryResult" hidden>
+                  <div class="query-result-head">
+                    <span class="report-module">CASE_STATUS // 查询结果</span>
+                    <span class="query-status" id="queryStatusBadge">未处理</span>
+                  </div>
+                  <dl class="report-query-facts">
+                    <div>
+                      <dt>举报编号</dt>
+                      <dd class="mono" id="queryResultId">—</dd>
+                    </div>
+                    <div>
+                      <dt>被举报人</dt>
+                      <dd id="queryResultReportedId">—</dd>
+                    </div>
+                    <div>
+                      <dt>处理情况</dt>
+                      <dd id="queryResultStatus">未处理</dd>
+                    </div>
+                    <div>
+                      <dt>提交时间</dt>
+                      <dd id="queryResultCreated">—</dd>
+                    </div>
+                  </dl>
+                  <div class="report-query-details">
+                    <span>举报详情</span>
+                    <p id="queryResultDetails">—</p>
+                  </div>
+                </div>
               </div>
             </section>
           </div>

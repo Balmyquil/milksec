@@ -1289,6 +1289,97 @@ main { display: block; }
 .report-success svg { width: 14px; height: 14px; flex: 0 0 auto; margin-top: 2px; color: var(--green); }
 .report-success span { min-width: 0; overflow-wrap: anywhere; }
 
+.report-tabs { margin-bottom: 14px; }
+.report-tabs[data-mode="query"]::before { transform: translateX(100%); }
+.report-query-result {
+  margin-top: 13px;
+  padding: 14px 14px 15px;
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--green);
+  border-radius: 3px;
+  background: rgba(1, 10, 12, .42);
+}
+.query-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.query-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: rgba(103, 255, 195, .04);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: .62rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.query-status.status-1 {
+  border-color: rgba(255, 191, 90, .4);
+  background: rgba(255, 191, 90, .07);
+  color: #ffd59a;
+}
+.query-status.status-2 {
+  border-color: rgba(103, 255, 195, .35);
+  background: rgba(103, 255, 195, .08);
+  color: var(--green);
+}
+.report-query-facts { margin: 0; }
+.report-query-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 9px 0;
+  border-bottom: 1px dashed var(--line);
+}
+.report-query-facts dt {
+  flex: 0 0 auto;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: .6rem;
+}
+.report-query-facts dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: .76rem;
+  line-height: 1.6;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.report-query-facts dd.mono {
+  font-family: var(--mono);
+  font-size: .63rem;
+  word-break: break-all;
+}
+.report-query-details { margin-top: 12px; }
+.report-query-details > span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: .6rem;
+}
+.report-query-details p {
+  margin: 0;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: rgba(1, 8, 11, .5);
+  color: var(--muted);
+  font-size: .78rem;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .welcome-actions { margin-top: 16px; }
 .welcome-actions .btn-primary { height: 46px; margin-top: 0; }
 .welcome-actions .btn-primary > svg { width: 17px; height: 17px; transition: transform .2s ease; }

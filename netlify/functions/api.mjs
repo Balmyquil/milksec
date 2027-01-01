@@ -35,6 +35,11 @@ const MAX_AVATAR_BYTES = 4 * 1024 * 1024;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SESSION_HASH_RE = /^[0-9a-f]{64}$/;
 const RPC_NAME_RE = /^[a-z_][a-z0-9_]*$/;
+const REPORT_STATUS_LABELS = {
+  0: "未处理",
+  1: "处理中",
+  2: "处理完毕",
+};
 const AVATAR_TYPES = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -271,6 +276,23 @@ function requireUuid(value, label) {
     throw new ApiError(400, MESSAGES.badRequest, "BAD_REQUEST");
   }
   return id;
+}
+
+function reportStatusFromRow(row) {
+  const status = Number(row && row.status);
+  return status === 1 || status === 2 ? status : 0;
+}
+
+function reportFromRow(row) {
+  const status = reportStatusFromRow(row);
+  return {
+    id: String(row.id),
+    reportedId: row.reported_id == null ? "" : String(row.reported_id),
+    details: row.details ? String(row.details) : "",
+    status,
+    statusLabel: REPORT_STATUS_LABELS[status],
+    createdAt: row.created_at || null,
+  };
 }
 
 function roleFromRow(row) {
@@ -568,15 +590,28 @@ async function report(request) {
 
   return json(
     {
-      report: {
-        id: String(row.id),
-        reportedId: String(row.reported_id),
-        details: row.details ? String(row.details) : "",
-        createdAt: row.created_at || null,
-      },
+      report: reportFromRow(row),
     },
     201
   );
+}
+
+async function reportStatus(request) {
+  const requestUrl = new URL(request.url);
+  const rawId = String(requestUrl.searchParams.get("id") || "").trim().replace(/^#/, "");
+  if (!UUID_RE.test(rawId)) {
+    throw new ApiError(400, "举报编号格式不正确。", "VALIDATION");
+  }
+
+  const result = await rest(
+    `reports?id=eq.${encodeFilterValue(rawId)}&select=id,reported_id,details,status,created_at&limit=1`
+  );
+  const rows = must(result, "read report status");
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) {
+    throw new ApiError(404, "没有查到这条举报记录。", "REPORT_NOT_FOUND");
+  }
+  return json({ report: reportFromRow(row) }, 200);
 }
 
 async function updateProfile(request) {
@@ -752,6 +787,12 @@ async function handleRequest(request) {
     if (route === "report") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
       return await report(request);
+    }
+    if (route === "report-status") {
+      if (method !== "GET" && method !== "HEAD") {
+        throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      }
+      return await reportStatus(request);
     }
     if (route === "profile") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
