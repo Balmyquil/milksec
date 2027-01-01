@@ -148,6 +148,18 @@
 
   function checkSession() {
     if (state.checking) return;
+    const initial = window.__MILKSEC_ACCOUNT__;
+    if (initial && typeof initial === "object" && initial.id && initial.username) {
+      try {
+        delete window.__MILKSEC_ACCOUNT__;
+      } catch (_) {
+        window.__MILKSEC_ACCOUNT__ = null;
+      }
+      markServiceOnline();
+      renderAccount(initial);
+      el.consoleRetry.disabled = false;
+      return;
+    }
     state.checking = true;
     el.consoleRetry.disabled = true;
     el.consoleLoading.hidden = false;
