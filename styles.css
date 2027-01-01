@@ -1561,7 +1561,7 @@ main { display: block; }
 .tree-branches.tree-cols-many {
   display: flex;
   width: max-content;
-  min-width: 100%;
+  margin: 0 auto;
 }
 .tree-branches.tree-cols-many::before { left: 58px; right: 58px; }
 .tree-branches.tree-cols-many > .tree-branch { flex: 0 0 116px; }
@@ -1605,7 +1605,7 @@ main { display: block; }
 .tree-children.tree-cols-many {
   display: flex;
   width: max-content;
-  min-width: 100%;
+  margin: 0 auto;
 }
 .tree-children.tree-cols-many::before { left: 50px; right: 50px; }
 .tree-children.tree-cols-many > .tree-leaf { flex: 0 0 100px; }
