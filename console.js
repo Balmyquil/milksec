@@ -118,9 +118,17 @@
   function applyAccount(account) {
     state.account = account;
     const label = displayLabel(account);
+    const profileHref = account.uid ? "/" + encodeURIComponent(account.uid) : "app.html";
     el.consoleName.textContent = label;
     if (el.consoleIdentityName) el.consoleIdentityName.textContent = label;
     applyAvatarVisual(el.avatarEditButton, label, account.avatarUrl);
+    el.avatarEditButton.setAttribute("href", profileHref);
+    el.avatarEditButton.title = "查看我的主页";
+    el.avatarEditButton.setAttribute("aria-label", "查看我的主页");
+    if (el.navUserChip) {
+      el.navUserChip.setAttribute("href", profileHref);
+      el.navUserChip.title = "查看我的主页：" + label;
+    }
     el.factRole.textContent = account.role || "游客";
     el.factUsername.textContent = account.username;
     el.factId.textContent = account.id ? "#" + account.id.slice(0, 8) + "…" : "—";
@@ -241,14 +249,6 @@
     el.navLogout.addEventListener("click", handleLogout);
     el.logoutButton.addEventListener("click", handleLogout);
     el.copyIdButton.addEventListener("click", handleCopyId);
-    el.avatarEditButton.addEventListener("click", function () {
-      if (window.ProfileUI) window.ProfileUI.open();
-    });
-    if (el.navUserChip) {
-      el.navUserChip.addEventListener("click", function () {
-        if (window.ProfileUI) window.ProfileUI.open();
-      });
-    }
     window.addEventListener(
       "scroll",
       function () {
@@ -259,16 +259,6 @@
   }
 
   function init() {
-    if (window.ProfileUI) {
-      window.ProfileUI.init({
-        getAccount: function () {
-          return state.account;
-        },
-        onUpdated: function (account) {
-          applyAccount(account);
-        },
-      });
-    }
     bindEvents();
     el.topbar.classList.toggle("is-scrolled", window.scrollY > 8);
     checkSession();

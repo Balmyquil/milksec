@@ -35,6 +35,13 @@
     '      </div>',
     '      <p class="profile-hint profile-name-hint" id="displayNameHint">留空保存后，显示名会回到账号名（<span id="profileUsernameHint">—</span>）。</p>',
     '    </div>',
+    '    <div class="field profile-field">',
+    '      <div class="field-top">',
+    '        <label for="profileBioInput">个人简介</label>',
+    '        <span class="field-hint">最多 300 字</span>',
+    '      </div>',
+    '      <textarea id="profileBioInput" name="bio" maxlength="300" rows="3" placeholder="介绍一下自己，支持换行…"></textarea>',
+    '    </div>',
     '    <p class="profile-error" id="profileError" role="alert" hidden></p>',
     '    <div class="profile-actions">',
     '      <button type="button" class="btn btn-outline" id="profileCancel">取消</button>',
@@ -81,6 +88,7 @@
     el.avatarFileName = document.getElementById("avatarFileName");
     el.displayNameInput = document.getElementById("displayNameInput");
     el.profileUsernameHint = document.getElementById("profileUsernameHint");
+    el.profileBioInput = document.getElementById("profileBioInput");
   }
 
   function showToast(message, tone) {
@@ -151,6 +159,7 @@
     el.avatarPickButton.disabled = busy;
     el.avatarInput.disabled = busy;
     el.displayNameInput.disabled = busy;
+    el.profileBioInput.disabled = busy;
     el.profileSave.disabled = busy;
     el.profileSave.classList.toggle("is-loading", busy);
     el.profileSave.textContent = busy ? "保存中…" : "保存";
@@ -166,6 +175,7 @@
     showProfileError("");
     el.displayNameInput.value = current.displayName || "";
     el.profileUsernameHint.textContent = current.username || "—";
+    el.profileBioInput.value = current.bio || "";
     refreshProfilePreview();
     if (typeof el.profileDialog.showModal === "function") {
       if (!el.profileDialog.open) el.profileDialog.showModal();
@@ -237,11 +247,20 @@
       showProfileError("昵称不能超过 24 个字符。");
       return;
     }
+    const bio = el.profileBioInput.value
+      .replace(/\r\n?/g, "\n")
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+      .trim();
+    if (Array.from(bio).length > 300) {
+      showProfileError("个人简介不能超过 300 个字。");
+      return;
+    }
 
     const currentName = (state.account.displayName || "").trim();
     const nameChanged = cleaned !== currentName;
+    const bioChanged = bio !== (state.account.bio || "").trim();
     const file = state.file;
-    if (!nameChanged && !file) {
+    if (!nameChanged && !bioChanged && !file) {
       close();
       showToast("没有需要保存的修改。", "success");
       return;
@@ -251,18 +270,18 @@
     setProfileBusy(true);
     try {
       let account = state.account;
-      if (nameChanged) {
-        account = await AuthAPI.updateProfile(cleaned);
-        if (!account) throw new Error("昵称保存失败，请稍后重试。");
+      if (nameChanged || bioChanged) {
+        account = await AuthAPI.updateProfile(cleaned, bio);
+        if (!account) throw new Error("资料保存失败，请稍后重试。");
         state.account = account;
-        options.onUpdated(account);
+        notifyUpdated(account);
       }
       if (file) {
         account = await AuthAPI.uploadAvatar(file);
         if (!account) throw new Error("头像上传失败，请稍后重试。");
         state.account = account;
         state.file = null;
-        options.onUpdated(account);
+        notifyUpdated(account);
       }
       setProfileBusy(false);
       close();
@@ -273,6 +292,13 @@
     } finally {
       if (state.saving) setProfileBusy(false);
     }
+  }
+
+  function notifyUpdated(account) {
+    options.onUpdated(account);
+    try {
+      window.dispatchEvent(new CustomEvent("milksec:profile-updated", { detail: account }));
+    } catch (_) {}
   }
 
   function init(config) {

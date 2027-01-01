@@ -111,10 +111,17 @@
     return Array.isArray(data.reports) ? data.reports : [];
   }
 
-  async function updateProfile(displayName) {
+  async function getMember(uid) {
+    const data = await request("/member?uid=" + encodeURIComponent(uid));
+    return data.member || null;
+  }
+
+  async function updateProfile(displayName, bio) {
+    const body = { displayName };
+    if (typeof bio === "string") body.bio = bio;
     const data = await request("/profile", {
       method: "POST",
-      body: { displayName },
+      body,
     });
     return data.user;
   }
@@ -136,6 +143,7 @@
     submitReport,
     getReportStatus,
     getMyReports,
+    getMember,
     updateProfile,
     uploadAvatar,
     ApiError,

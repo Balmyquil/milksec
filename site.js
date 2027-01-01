@@ -10,6 +10,7 @@
   const navLogout = document.getElementById("navLogout");
   let loggingOut = false;
   let currentAccount = null;
+  window.MILKSEC_SITE_ACCOUNT = null;
 
   function applyNavAvatar(label, avatarUrl) {
     if (avatarUrl) {
@@ -25,6 +26,10 @@
 
   function applyAccount(account) {
     currentAccount = account || null;
+    window.MILKSEC_SITE_ACCOUNT = currentAccount;
+    try {
+      window.dispatchEvent(new CustomEvent("milksec:account-ready", { detail: currentAccount }));
+    } catch (_) {}
     const loggedIn = Boolean(account);
     navGuest.hidden = loggedIn;
     navUser.hidden = !loggedIn;
@@ -51,8 +56,11 @@
     });
   }
 
-  navUserChip.addEventListener("click", function () {
-    if (currentAccount && window.ProfileUI) window.ProfileUI.open();
+  navUserChip.addEventListener("click", function (event) {
+    if (currentAccount && window.ProfileUI) {
+      event.preventDefault();
+      window.ProfileUI.open();
+    }
   });
 
   function syncHeader() {

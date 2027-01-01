@@ -69,11 +69,34 @@ async function renderAppPage(request, env) {
   return new Response(html, { status: 200, headers });
 }
 
+async function renderMemberPage(request, env) {
+  const headers = {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  };
+  for (const assetPath of ["/profile", "/profile.html"]) {
+    const response = await env.ASSETS.fetch(
+      new Request(new URL(assetPath, request.url).toString(), {
+        method: "GET",
+        headers: { Accept: "text/html" },
+      })
+    );
+    if (response.ok) {
+      return new Response(await response.text(), { status: 200, headers });
+    }
+  }
+  return new Response("成员主页暂时不可用，请稍后重试。", { status: 503, headers });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/app" || url.pathname === "/app.html") {
       return renderAppPage(request, env);
+    }
+    if (/^\/[1-9][0-9]{0,18}\/?$/.test(url.pathname)) {
+      return renderMemberPage(request, env);
     }
     if (url.pathname.startsWith("/api/")) {
       return createApiHandler(env)(request);

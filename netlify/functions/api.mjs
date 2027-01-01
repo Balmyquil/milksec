@@ -35,6 +35,7 @@ const MAX_AVATAR_BYTES = 4 * 1024 * 1024;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SESSION_HASH_RE = /^[0-9a-f]{64}$/;
 const RPC_NAME_RE = /^[a-z_][a-z0-9_]*$/;
+const ACCOUNT_SELECT = "id,uid,username,display_name,avatar_url,bio,created_at,last_login_at";
 const REPORT_STATUS_LABELS = {
   0: "未处理",
   1: "处理中",
@@ -318,13 +319,28 @@ function displayNameFromRow(row) {
 function userFromRow(row, role) {
   return {
     id: String(row.id),
+    uid: row.uid == null ? null : String(row.uid),
     username: String(row.username),
     displayName: displayNameFromRow(row),
     avatarUrl: avatarUrlFromRow(row),
+    bio: row.bio ? String(row.bio) : "",
     role: roleFromRow({ role }),
     createdAt: row.created_at || null,
     lastLoginAt: row.last_login_at || row.created_at || null,
   };
+}
+
+async function loadAccountById(accountId) {
+  const id = requireUuid(accountId, "account lookup");
+  const result = await rest(
+    `accounts?id=eq.${encodeFilterValue(id)}&select=${ACCOUNT_SELECT}&limit=1`
+  );
+  const rows = must(result, "read account");
+  const account = Array.isArray(rows) ? rows[0] : null;
+  if (!account) {
+    throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
+  }
+  return account;
 }
 
 function avatarUrlFromRow(row) {
@@ -444,7 +460,7 @@ async function getSessionUser(request) {
   const sessionUserId = requireUuid(session.user_id, "session user_id");
   const [accountResult, role] = await Promise.all([
     rest(
-      `accounts?id=eq.${encodeFilterValue(sessionUserId)}&select=id,username,display_name,avatar_url,created_at,last_login_at&limit=1`
+      `accounts?id=eq.${encodeFilterValue(sessionUserId)}&select=${ACCOUNT_SELECT}&limit=1`
     ),
     loadRole(sessionUserId),
   ]);
@@ -509,9 +525,13 @@ async function register(request) {
     throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
   }
 
-  const [token, role] = await Promise.all([createSession(row.id), loadRole(row.id)]);
+  const account = await loadAccountById(row.id);
+  const [token, role] = await Promise.all([
+    createSession(account.id),
+    loadRole(account.id),
+  ]);
   return json(
-    { user: userFromRow(row, role) },
+    { user: userFromRow(account, role) },
     201,
     { "Set-Cookie": sessionCookie(request, token, SESSION_TTL_SECONDS) }
   );
@@ -536,9 +556,13 @@ async function login(request) {
     throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
   }
 
-  const [token, role] = await Promise.all([createSession(row.id), loadRole(row.id)]);
+  const account = await loadAccountById(row.id);
+  const [token, role] = await Promise.all([
+    createSession(account.id),
+    loadRole(account.id),
+  ]);
   return json(
-    { user: userFromRow(row, role) },
+    { user: userFromRow(account, role) },
     200,
     { "Set-Cookie": sessionCookie(request, token, SESSION_TTL_SECONDS) }
   );
@@ -643,24 +667,39 @@ async function updateProfile(request) {
   }
 
   const input = await readJson(request);
-  if (typeof input.displayName !== "string") {
+  const hasName = typeof input.displayName === "string";
+  const hasBio = typeof input.bio === "string";
+  if (!hasName && !hasBio) {
     throw new ApiError(400, "昵称格式不正确。", "VALIDATION");
   }
-  const cleaned = Array.from(
-    input.displayName.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim()
-  );
-  if (cleaned.length > 24) {
-    throw new ApiError(400, "昵称不能超过 24 个字符。", "VALIDATION");
+  const patch = {};
+  if (hasName) {
+    const cleaned = Array.from(
+      input.displayName.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim()
+    );
+    if (cleaned.length > 24) {
+      throw new ApiError(400, "昵称不能超过 24 个字符。", "VALIDATION");
+    }
+    patch.display_name = cleaned.join("") || null;
   }
-  const displayName = cleaned.join("") || null;
+  if (hasBio) {
+    const bio = input.bio
+      .replace(/\r\n?/g, "\n")
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+      .trim();
+    if (Array.from(bio).length > 300) {
+      throw new ApiError(400, "个人简介不能超过 300 个字。", "VALIDATION");
+    }
+    patch.bio = bio || null;
+  }
   const userId = requireUuid(user.id, "profile update");
 
   const result = await rest(
-    `accounts?id=eq.${encodeFilterValue(userId)}&select=id,username,display_name,avatar_url,created_at,last_login_at`,
+    `accounts?id=eq.${encodeFilterValue(userId)}&select=${ACCOUNT_SELECT}`,
     {
       method: "PATCH",
       headers: { Prefer: "return=representation" },
-      body: { display_name: displayName },
+      body: patch,
     }
   );
   const rows = must(result, "update profile");
@@ -670,6 +709,37 @@ async function updateProfile(request) {
     throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
   }
   return json({ user: userFromRow(row, user.role) }, 200);
+}
+
+async function memberProfile(request) {
+  const requestUrl = new URL(request.url);
+  const uid = String(requestUrl.searchParams.get("uid") || "").trim();
+  if (!/^[1-9][0-9]{0,18}$/.test(uid)) {
+    throw new ApiError(400, "成员 UID 格式不正确。", "VALIDATION");
+  }
+  const result = await rest(
+    `accounts?uid=eq.${encodeFilterValue(uid)}&select=${ACCOUNT_SELECT}&limit=1`
+  );
+  const rows = must(result, "read member profile");
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) {
+    throw new ApiError(404, "没有找到这个成员主页。", "MEMBER_NOT_FOUND");
+  }
+  const role = await loadRole(row.id);
+  return json(
+    {
+      member: {
+        uid: row.uid == null ? null : String(row.uid),
+        username: String(row.username),
+        displayName: displayNameFromRow(row),
+        avatarUrl: avatarUrlFromRow(row),
+        bio: row.bio ? String(row.bio) : "",
+        role,
+        createdAt: row.created_at || null,
+      },
+    },
+    200
+  );
 }
 
 function avatarPublicUrl(baseUrl, objectPath) {
@@ -749,7 +819,7 @@ async function updateAvatar(request) {
   let result;
   try {
     result = await rest(
-      `accounts?id=eq.${encodeFilterValue(userId)}&select=id,username,display_name,avatar_url,created_at,last_login_at`,
+      `accounts?id=eq.${encodeFilterValue(userId)}&select=${ACCOUNT_SELECT}`,
       {
         method: "PATCH",
         headers: { Prefer: "return=representation" },
@@ -825,6 +895,12 @@ async function handleRequest(request) {
     if (route === "profile") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
       return await updateProfile(request);
+    }
+    if (route === "member") {
+      if (method !== "GET" && method !== "HEAD") {
+        throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      }
+      return await memberProfile(request);
     }
     if (route === "avatar") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");

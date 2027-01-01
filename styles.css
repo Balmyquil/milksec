@@ -2304,6 +2304,7 @@ body.login-page { display: flex; flex-direction: column; min-height: 100vh; }
 .avatar-edit-btn {
   position: relative;
   padding: 0;
+  text-decoration: none;
   cursor: pointer;
   transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
 }
@@ -2408,6 +2409,119 @@ body.login-page { display: flex; flex-direction: column; min-height: 100vh; }
   letter-spacing: .05em;
   line-height: 1.6;
 }
+
+/* ---------- 公开成员主页 ---------- */
+.member-main { padding: 32px 0 0; }
+.member-page { min-height: 50vh; padding: 8px 0 0; }
+.member-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: linear-gradient(155deg, rgba(7, 23, 28, .94), rgba(2, 10, 13, .96));
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .35);
+}
+.member-card-body { padding: 26px 26px 22px; }
+.member-head { display: flex; align-items: center; flex-wrap: wrap; gap: 18px; }
+.member-avatar {
+  width: 88px;
+  height: 88px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: linear-gradient(135deg, rgba(103, 255, 195, .18), rgba(87, 215, 255, .07));
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  color: var(--green);
+  font-family: var(--mono);
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.member-identity { flex: 1 1 220px; min-width: 0; }
+.member-identity .section-kicker { margin-bottom: 6px; }
+.member-identity h1 {
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(2rem, 4vw, 3rem);
+  font-weight: 800;
+  letter-spacing: -.04em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.member-meta-line {
+  margin: 9px 0 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: .72rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.member-uid {
+  display: inline-block;
+  margin-left: 9px;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--green);
+  font-size: .62rem;
+}
+.member-role {
+  display: inline-block;
+  margin-top: 9px;
+  padding: 3px 9px;
+  border: 1px solid rgba(103, 255, 195, .3);
+  border-radius: 2px;
+  background: rgba(103, 255, 195, .07);
+  color: var(--green);
+  font-family: var(--mono);
+  font-size: .72rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.member-edit-btn {
+  width: auto;
+  height: 38px;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 14px;
+  font-size: .65rem;
+}
+.member-bio { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
+.member-label {
+  color: var(--green);
+  font-family: var(--mono);
+  font-size: .6rem;
+  letter-spacing: .08em;
+}
+.member-bio p {
+  margin: 9px 0 0;
+  color: var(--muted);
+  font-size: .88rem;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.member-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 24px;
+  padding-top: 15px;
+  border-top: 1px dashed var(--line);
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: .61rem;
+  line-height: 1.6;
+}
+.member-foot strong { color: var(--muted); font-weight: 600; }
+.member-back { color: var(--green); text-decoration: none; }
+.member-back:hover { text-decoration: underline; }
 
 /* ---------- 成员作风举报页 ---------- */
 .report-main { padding: 34px 0 0; }
@@ -2621,6 +2735,31 @@ body.login-page { display: flex; flex-direction: column; min-height: 100vh; }
 }
 .profile-field { margin-top: 2px; }
 .profile-field .input-wrap input { padding-left: 14px; }
+.profile-field textarea {
+  display: block;
+  width: 100%;
+  min-height: 82px;
+  margin-top: 0;
+  padding: 9px 11px;
+  border: 1px solid rgba(103, 255, 195, .16);
+  border-radius: 4px;
+  background: rgba(1, 8, 11, .72);
+  color: var(--ink);
+  font: inherit;
+  font-size: .82rem;
+  line-height: 1.65;
+  outline: none;
+  resize: vertical;
+  transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
+}
+.profile-field textarea::placeholder { color: #577875; opacity: 1; }
+.profile-field textarea:hover { border-color: rgba(103, 255, 195, .3); }
+.profile-field textarea:focus {
+  border-color: rgba(103, 255, 195, .72);
+  background: rgba(2, 13, 15, .9);
+  box-shadow: 0 0 0 3px rgba(103, 255, 195, .09), 0 0 24px rgba(103, 255, 195, .06);
+}
+.profile-field textarea:disabled { opacity: .6; cursor: wait; }
 .profile-name-hint { margin-top: 7px; font-size: .63rem; }
 .profile-error {
   margin: 12px 0 0;

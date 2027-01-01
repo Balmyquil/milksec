@@ -9,7 +9,6 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="styles.css">
   <script src="api.js" defer></script>
-  <script src="profile.js" defer></script>
   <script src="console.js" defer></script>
 </head>
 <body>
@@ -35,10 +34,10 @@
       <nav class="nav" aria-label="主导航">
         <a class="nav-link nav-report" href="report.html">成员作风举报</a>
         <div class="nav-user" id="navUser" hidden>
-          <button type="button" class="nav-user-chip" id="navUserChip" title="修改昵称和头像">
+          <a class="nav-user-chip" id="navUserChip" href="app.html" title="查看我的主页">
             <span class="nav-avatar" id="navAvatar" aria-hidden="true">M</span>
             <span class="nav-username" id="navUsername"></span>
-          </button>
+          </a>
           <button type="button" class="nav-link nav-logout" id="navLogout">退出</button>
         </div>
       </nav>
@@ -81,7 +80,7 @@
               </div>
 
               <div class="identity-main">
-                <button type="button" class="identity-avatar avatar-edit-btn" id="avatarEditButton" aria-label="修改昵称和头像" title="修改昵称和头像">
+                <a class="identity-avatar avatar-edit-btn" id="avatarEditButton" href="app.html" aria-label="查看我的主页" title="查看我的主页">
                   <span class="avatar-letter" id="consoleAvatar" aria-hidden="true">M</span>
                   <span class="avatar-edit-badge" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none">
@@ -89,7 +88,7 @@
                       <path d="M14.2 6.5l3.3 3.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
                     </svg>
                   </span>
-                </button>
+                </a>
                 <div class="identity-role">
                   <span>身份</span>
                   <strong id="factRole">游客</strong>
