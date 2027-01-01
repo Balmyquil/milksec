@@ -26,6 +26,28 @@
     factLogin: document.getElementById("factLogin"),
     copyIdButton: document.getElementById("copyIdButton"),
     logoutButton: document.getElementById("logoutButton"),
+    adminPanel: document.getElementById("adminPanel"),
+    adminSearchForm: document.getElementById("adminSearchForm"),
+    adminSearchInput: document.getElementById("adminSearchInput"),
+    adminSearchSubmit: document.getElementById("adminSearchSubmit"),
+    adminSearchStatus: document.getElementById("adminSearchStatus"),
+    adminSearchResults: document.getElementById("adminSearchResults"),
+    adminRegisterForm: document.getElementById("adminRegisterForm"),
+    adminRegisterUsername: document.getElementById("adminRegisterUsername"),
+    adminRegisterDisplayName: document.getElementById("adminRegisterDisplayName"),
+    adminRegisterPassword: document.getElementById("adminRegisterPassword"),
+    adminRegisterSubmit: document.getElementById("adminRegisterSubmit"),
+    adminRegisterStatus: document.getElementById("adminRegisterStatus"),
+    adminBanForm: document.getElementById("adminBanForm"),
+    adminBanIdentifier: document.getElementById("adminBanIdentifier"),
+    adminBanUntil: document.getElementById("adminBanUntil"),
+    adminBanSubmit: document.getElementById("adminBanSubmit"),
+    adminBanStatus: document.getElementById("adminBanStatus"),
+    adminBanResult: document.getElementById("adminBanResult"),
+    adminReportsCount: document.getElementById("adminReportsCount"),
+    adminReportsRefresh: document.getElementById("adminReportsRefresh"),
+    adminReportsStatus: document.getElementById("adminReportsStatus"),
+    adminReportsList: document.getElementById("adminReportsList"),
     toast: document.getElementById("toast"),
   };
 
@@ -33,6 +55,7 @@
     account: null,
     checking: false,
     loggingOut: false,
+    adminReportsLoading: false,
   };
 
   let toastTimer = null;
@@ -118,6 +141,9 @@
   function applyAccount(account) {
     state.account = account;
     const label = displayLabel(account);
+    if (el.adminPanel) el.adminPanel.hidden = !(account && account.isAdmin);
+    if (!account || !account.isAdmin) clearAdminUi();
+    if (account && account.isAdmin) loadAdminReports();
     const profileHref = account.uid ? "/" + encodeURIComponent(account.uid) : "app.html";
     el.consoleName.textContent = label;
     if (el.consoleIdentityName) el.consoleIdentityName.textContent = label;
@@ -151,6 +177,7 @@
     el.consoleContent.hidden = true;
     el.consoleError.hidden = false;
     el.consoleErrorText.textContent = message || "服务暂时不可用，请稍后重试。";
+    if (el.adminPanel) el.adminPanel.hidden = true;
     setHeader(null);
   }
 
@@ -244,11 +271,322 @@
       });
   }
 
+  function setAdminStatus(node, message, tone) {
+    if (!node) return;
+    node.textContent = message || "";
+    node.hidden = !message;
+    node.classList.toggle("is-error", tone === "error");
+    node.classList.toggle("is-success", tone === "success");
+  }
+
+  function setFormBusy(form, busy) {
+    if (!form) return;
+    Array.from(form.querySelectorAll("input, button")).forEach(function (node) {
+      node.disabled = busy;
+    });
+    form.classList.toggle("is-busy", busy);
+  }
+
+  function clearAdminUi() {
+    [
+      [el.adminSearchStatus, el.adminSearchResults],
+      [el.adminRegisterStatus, null],
+      [el.adminBanStatus, el.adminBanResult],
+      [el.adminReportsStatus, el.adminReportsList],
+    ].forEach(function (pair) {
+      if (pair[0]) setAdminStatus(pair[0], "", "");
+      if (pair[1]) pair[1].textContent = "";
+    });
+    [el.adminSearchForm, el.adminRegisterForm, el.adminBanForm].forEach(function (form) {
+      setFormBusy(form, false);
+    });
+    if (el.adminReportsCount) el.adminReportsCount.textContent = "—";
+  }
+
+  function createAdminField(labelText, value, mono) {
+    const wrap = document.createElement("div");
+    wrap.className = "admin-result-field";
+    const dt = document.createElement("span");
+    dt.textContent = labelText;
+    const dd = document.createElement("strong");
+    dd.textContent = value == null || value === "" ? "—" : String(value);
+    if (mono) dd.className = "mono";
+    wrap.appendChild(dt);
+    wrap.appendChild(dd);
+    return wrap;
+  }
+
+  function createAdminResult(account) {
+    const card = document.createElement("article");
+    card.className = "admin-result";
+
+    const avatar = document.createElement("span");
+    avatar.className = "admin-result-avatar";
+    avatar.setAttribute("aria-hidden", "true");
+    applyAvatarVisual(avatar, displayLabel(account), account.avatarUrl);
+
+    const body = document.createElement("div");
+    body.className = "admin-result-body";
+
+    const head = document.createElement("div");
+    head.className = "admin-result-head";
+    const name = document.createElement("strong");
+    name.className = "admin-result-name";
+    name.textContent = displayLabel(account);
+    head.appendChild(name);
+    const badge = document.createElement("span");
+    badge.className = "admin-ban-badge" + (account.isBanned ? " is-banned" : "");
+    badge.textContent = account.isBanned
+      ? "封禁至 " + formatDateTime(account.bannedUntil)
+      : "正常";
+    head.appendChild(badge);
+    body.appendChild(head);
+
+    const fields = document.createElement("div");
+    fields.className = "admin-result-fields";
+    fields.appendChild(createAdminField("用户名", account.username));
+    fields.appendChild(createAdminField("昵称", displayLabel(account)));
+    fields.appendChild(createAdminField("UID", account.uid, true));
+    fields.appendChild(createAdminField("UUID", account.id, true));
+    fields.appendChild(createAdminField("身份", account.role));
+    body.appendChild(fields);
+
+    const home = document.createElement("a");
+    home.className = "admin-home-link";
+    if (account.uid) {
+      home.href = "/" + encodeURIComponent(account.uid);
+      home.textContent = "查看主页 /" + account.uid;
+    } else {
+      home.textContent = "暂无主页";
+      home.classList.add("is-disabled");
+    }
+    body.appendChild(home);
+
+    card.appendChild(avatar);
+    card.appendChild(body);
+    return card;
+  }
+
+  function handleAdminSearch(event) {
+    event.preventDefault();
+    const query = el.adminSearchInput.value.trim();
+    if (!query) {
+      setAdminStatus(el.adminSearchStatus, "请输入昵称、用户名或 UID。", "error");
+      return;
+    }
+    setAdminStatus(el.adminSearchStatus, "正在查询…", "");
+    el.adminSearchResults.textContent = "";
+    setFormBusy(el.adminSearchForm, true);
+    Promise.resolve(AuthAPI.adminSearch(query))
+      .then(function (accounts) {
+        if (!accounts.length) {
+          setAdminStatus(el.adminSearchStatus, "没有找到匹配的账号。", "");
+          return;
+        }
+        setAdminStatus(el.adminSearchStatus, "找到 " + accounts.length + " 个账号。", "success");
+        accounts.forEach(function (account) {
+          el.adminSearchResults.appendChild(createAdminResult(account));
+        });
+      })
+      .catch(function (error) {
+        setAdminStatus(
+          el.adminSearchStatus,
+          error && error.message ? error.message : "查询失败，请稍后重试。",
+          "error"
+        );
+      })
+      .then(function () {
+        setFormBusy(el.adminSearchForm, false);
+      });
+  }
+
+  function handleAdminRegister(event) {
+    event.preventDefault();
+    const username = el.adminRegisterUsername.value.trim();
+    const displayName = el.adminRegisterDisplayName.value.trim();
+    const password = el.adminRegisterPassword.value;
+    if (Array.from(username).length < 3 || Array.from(username).length > 24 || /\s/u.test(username)) {
+      setAdminStatus(el.adminRegisterStatus, "用户名需要 3–24 位且不含空格。", "error");
+      return;
+    }
+    if (Array.from(displayName).length < 1 || Array.from(displayName).length > 24) {
+      setAdminStatus(el.adminRegisterStatus, "昵称需要 1–24 个字符。", "error");
+      return;
+    }
+    if (Array.from(password).length < 6 || Array.from(password).length > 64) {
+      setAdminStatus(el.adminRegisterStatus, "密码需要 6–64 位。", "error");
+      return;
+    }
+    setAdminStatus(el.adminRegisterStatus, "正在创建账号…", "");
+    setFormBusy(el.adminRegisterForm, true);
+    Promise.resolve(AuthAPI.adminRegister(username, displayName, password))
+      .then(function (user) {
+        setAdminStatus(
+          el.adminRegisterStatus,
+          "账号已创建：" + displayLabel(user) + "（@" + user.username + "，UID " + user.uid + "）",
+          "success"
+        );
+        el.adminRegisterForm.reset();
+        showToast("账号已创建。", "success");
+      })
+      .catch(function (error) {
+        setAdminStatus(
+          el.adminRegisterStatus,
+          error && error.message ? error.message : "创建失败，请稍后重试。",
+          "error"
+        );
+      })
+      .then(function () {
+        setFormBusy(el.adminRegisterForm, false);
+      });
+  }
+
+  function handleAdminBan(event) {
+    event.preventDefault();
+    const identifier = el.adminBanIdentifier.value.trim();
+    if (!identifier) {
+      setAdminStatus(el.adminBanStatus, "请填写用户名、UID 或 UUID。", "error");
+      return;
+    }
+    let bannedUntil = null;
+    const rawUntil = el.adminBanUntil.value;
+    if (rawUntil) {
+      const date = new Date(rawUntil);
+      if (Number.isNaN(date.getTime())) {
+        setAdminStatus(el.adminBanStatus, "解封时间格式不正确。", "error");
+        return;
+      }
+      if (date.getTime() <= Date.now()) {
+        setAdminStatus(el.adminBanStatus, "解封时间必须晚于当前时间。", "error");
+        return;
+      }
+      bannedUntil = date.toISOString();
+    }
+    setAdminStatus(el.adminBanStatus, "正在更新封禁状态…", "");
+    el.adminBanResult.textContent = "";
+    setFormBusy(el.adminBanForm, true);
+    Promise.resolve(AuthAPI.adminBan(identifier, bannedUntil))
+      .then(function (account) {
+        setAdminStatus(
+          el.adminBanStatus,
+          account.isBanned
+            ? "已封禁 " + displayLabel(account) + "，解封时间 " + formatDateTime(account.bannedUntil) + "。"
+            : "已解封 " + displayLabel(account) + "。",
+          "success"
+        );
+        el.adminBanResult.appendChild(createAdminResult(account));
+        showToast(account.isBanned ? "账号已封禁。" : "账号已解封。", "success");
+      })
+      .catch(function (error) {
+        setAdminStatus(
+          el.adminBanStatus,
+          error && error.message ? error.message : "操作失败，请稍后重试。",
+          "error"
+        );
+      })
+      .then(function () {
+        setFormBusy(el.adminBanForm, false);
+      });
+  }
+
+  function createAdminReport(report) {
+    const card = document.createElement("article");
+    card.className = "admin-report";
+
+    const head = document.createElement("div");
+    head.className = "admin-report-head";
+    const id = document.createElement("code");
+    id.className = "admin-report-id";
+    id.textContent = report.id;
+    id.title = "举报编号";
+    const time = document.createElement("span");
+    time.className = "admin-report-time";
+    time.textContent = formatDateTime(report.createdAt);
+    head.appendChild(id);
+    head.appendChild(time);
+
+    const target = document.createElement("div");
+    target.className = "admin-report-target";
+    const role = document.createElement("span");
+    role.className = "admin-report-role";
+    role.textContent = report.reportedRole || "游客";
+    const name = document.createElement("strong");
+    name.textContent =
+      report.reportedDisplayName || report.reportedUsername || report.reportedId || "未知成员";
+    target.appendChild(name);
+    if (report.reportedUsername) {
+      const username = document.createElement("span");
+      username.className = "mono";
+      username.textContent = "@" + report.reportedUsername;
+      target.appendChild(username);
+    }
+    if (report.reportedUid) {
+      const uid = document.createElement("span");
+      uid.className = "mono";
+      uid.textContent = "UID " + report.reportedUid;
+      target.appendChild(uid);
+    }
+    target.appendChild(role);
+
+    const filled = document.createElement("p");
+    filled.className = "admin-report-filled";
+    filled.textContent = "举报填写：" + (report.reportedId || "—");
+
+    const details = document.createElement("p");
+    details.className = "admin-report-details";
+    details.textContent = report.details || "（未填写举报详情）";
+
+    card.appendChild(head);
+    card.appendChild(target);
+    card.appendChild(filled);
+    card.appendChild(details);
+    return card;
+  }
+
+  function loadAdminReports() {
+    if (!state.account || !state.account.isAdmin || state.adminReportsLoading) return;
+    if (!el.adminReportsList) return;
+    state.adminReportsLoading = true;
+    if (el.adminReportsRefresh) el.adminReportsRefresh.disabled = true;
+    setAdminStatus(el.adminReportsStatus, "正在读取可处理举报…", "");
+    el.adminReportsList.textContent = "";
+    Promise.resolve(AuthAPI.adminPendingReports())
+      .then(function (reports) {
+        el.adminReportsCount.textContent = reports.length
+          ? "共 " + reports.length + " 条待处理"
+          : "暂无待处理举报";
+        if (!reports.length) {
+          setAdminStatus(el.adminReportsStatus, "当前没有可处理的举报。", "");
+          return;
+        }
+        setAdminStatus(el.adminReportsStatus, "", "");
+        reports.forEach(function (report) {
+          el.adminReportsList.appendChild(createAdminReport(report));
+        });
+      })
+      .catch(function (error) {
+        el.adminReportsCount.textContent = "—";
+        setAdminStatus(
+          el.adminReportsStatus,
+          error && error.message ? error.message : "读取失败，请稍后重试。",
+          "error"
+        );
+      })
+      .then(function () {
+        state.adminReportsLoading = false;
+        if (el.adminReportsRefresh) el.adminReportsRefresh.disabled = false;
+      });
+  }
+
   function bindEvents() {
     el.consoleRetry.addEventListener("click", checkSession);
     el.navLogout.addEventListener("click", handleLogout);
     el.logoutButton.addEventListener("click", handleLogout);
     el.copyIdButton.addEventListener("click", handleCopyId);
+    if (el.adminSearchForm) el.adminSearchForm.addEventListener("submit", handleAdminSearch);
+    if (el.adminRegisterForm) el.adminRegisterForm.addEventListener("submit", handleAdminRegister);
+    if (el.adminBanForm) el.adminBanForm.addEventListener("submit", handleAdminBan);
+    if (el.adminReportsRefresh) el.adminReportsRefresh.addEventListener("click", loadAdminReports);
     window.addEventListener(
       "scroll",
       function () {

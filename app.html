@@ -185,6 +185,94 @@
               <p class="console-note"><span>NOTICE</span>身份变更后，刷新本页或重新登录即可同步。</p>
             </section>
           </div>
+
+          <section class="admin-panel" id="adminPanel" hidden aria-labelledby="adminTitle">
+            <header class="admin-head">
+              <div>
+                <p class="section-kicker">ADMIN_CONSOLE / 管理员控制台</p>
+                <h2 id="adminTitle">账号管理</h2>
+              </div>
+              <span class="admin-badge">ADMIN ONLY</span>
+            </header>
+
+            <div class="admin-grid">
+              <section class="console-card admin-card" aria-labelledby="adminSearchTitle">
+                <div class="console-card-head">
+                  <p class="console-kicker" id="adminSearchTitle">01 / 账号查询</p>
+                  <span class="auth-step" aria-hidden="true">01</span>
+                </div>
+                <form class="admin-form" id="adminSearchForm" autocomplete="off">
+                  <div class="field">
+                    <label for="adminSearchInput">昵称 / 用户名 / UID</label>
+                    <div class="admin-field-row">
+                      <input id="adminSearchInput" name="q" type="text" maxlength="64" placeholder="输入昵称、用户名或 UID" required>
+                      <button type="submit" class="btn btn-primary admin-submit" id="adminSearchSubmit">查询</button>
+                    </div>
+                  </div>
+                </form>
+                <div class="admin-status" id="adminSearchStatus" role="status" hidden></div>
+                <div class="admin-results" id="adminSearchResults"></div>
+              </section>
+
+              <section class="console-card admin-card" aria-labelledby="adminRegisterTitle">
+                <div class="console-card-head">
+                  <p class="console-kicker" id="adminRegisterTitle">02 / 注册新账号</p>
+                  <span class="auth-step" aria-hidden="true">02</span>
+                </div>
+                <form class="admin-form" id="adminRegisterForm" autocomplete="off">
+                  <div class="field">
+                    <label for="adminRegisterUsername">用户名</label>
+                    <input id="adminRegisterUsername" name="username" type="text" maxlength="24" placeholder="3–24 位，不含空格" required>
+                  </div>
+                  <div class="field">
+                    <label for="adminRegisterDisplayName">昵称</label>
+                    <input id="adminRegisterDisplayName" name="displayName" type="text" maxlength="24" placeholder="1–24 个字符" required>
+                  </div>
+                  <div class="field">
+                    <label for="adminRegisterPassword">密码</label>
+                    <input id="adminRegisterPassword" name="password" type="password" minlength="6" maxlength="64" placeholder="6–64 位" autocomplete="new-password" required>
+                  </div>
+                  <button type="submit" class="btn btn-primary admin-submit" id="adminRegisterSubmit">创建账号</button>
+                </form>
+                <div class="admin-status" id="adminRegisterStatus" role="status" hidden></div>
+              </section>
+
+              <section class="console-card admin-card" aria-labelledby="adminBanTitle">
+                <div class="console-card-head">
+                  <p class="console-kicker" id="adminBanTitle">03 / 账号封禁</p>
+                  <span class="auth-step" aria-hidden="true">03</span>
+                </div>
+                <form class="admin-form" id="adminBanForm" autocomplete="off">
+                  <div class="field">
+                    <label for="adminBanIdentifier">用户名 / UID / UUID</label>
+                    <input id="adminBanIdentifier" name="identifier" type="text" maxlength="64" placeholder="指定要封禁或解封的账号" required>
+                  </div>
+                  <div class="field">
+                    <label for="adminBanUntil">解封时间（留空表示解封）</label>
+                    <input id="adminBanUntil" name="bannedUntil" type="datetime-local">
+                  </div>
+                  <button type="submit" class="btn btn-primary admin-submit" id="adminBanSubmit">更新封禁状态</button>
+                </form>
+                <p class="admin-hint">封禁后，该账号在到期前无法登录；已经登录的会话也会立即失效。</p>
+                <div class="admin-status" id="adminBanStatus" role="status" hidden></div>
+                <div class="admin-results" id="adminBanResult"></div>
+              </section>
+
+              <section class="console-card admin-card admin-reports-card" aria-labelledby="adminReportsTitle">
+                <div class="console-card-head">
+                  <p class="console-kicker" id="adminReportsTitle">04 / 可处理举报</p>
+                  <span class="auth-step" aria-hidden="true">04</span>
+                </div>
+                <p class="admin-hint">只显示状态为“未处理”，且被举报人身份为“游客”或“成员”的举报。</p>
+                <div class="admin-reports-bar">
+                  <span class="admin-reports-count" id="adminReportsCount">—</span>
+                  <button type="button" class="btn btn-outline admin-refresh" id="adminReportsRefresh">刷新</button>
+                </div>
+                <div class="admin-status" id="adminReportsStatus" role="status" hidden></div>
+                <div class="admin-reports" id="adminReportsList"></div>
+              </section>
+            </div>
+          </section>
         </div>
       </section>
     </div>

@@ -77,10 +77,16 @@
             </div>
             <div class="member-card-body">
               <div class="member-head">
-                <div class="member-avatar" id="memberAvatar" aria-hidden="true">M</div>
+                <div class="member-avatar-field">
+                  <div class="member-avatar" id="memberAvatar" aria-hidden="true">M</div>
+                  <button type="button" class="member-delete-btn" id="memberDeleteAvatar" data-field="avatar" hidden>删除头像</button>
+                </div>
                 <div class="member-identity">
                   <p class="section-kicker">MEMBER_PROFILE / 成员主页</p>
-                  <h1 id="memberName">—</h1>
+                  <div class="member-name-row">
+                    <h1 id="memberName">—</h1>
+                    <button type="button" class="member-delete-btn" id="memberDeleteName" data-field="displayName" hidden>删除昵称</button>
+                  </div>
                   <p class="member-meta-line">@<span id="memberUsername">—</span><span class="member-uid">UID <span id="memberUid">—</span></span></p>
                   <span class="member-role" id="memberRole">游客</span>
                 </div>
@@ -89,7 +95,10 @@
 
               <div class="member-bio">
                 <span class="member-label">ABOUT / 个人简介</span>
-                <p id="memberBio">—</p>
+                <div class="member-bio-row">
+                  <p id="memberBio">—</p>
+                  <button type="button" class="member-delete-btn" id="memberDeleteBio" data-field="bio" hidden>删除简介</button>
+                </div>
               </div>
 
               <div class="member-foot">
@@ -102,6 +111,19 @@
       </section>
     </div>
   </main>
+
+  <dialog class="member-delete-dialog" id="memberDeleteDialog" aria-labelledby="memberDeleteTitle">
+    <div class="member-delete-dialog-body">
+      <p class="section-kicker">ADMIN_ACTION / 管理员操作</p>
+      <h2 id="memberDeleteTitle">确认删除？</h2>
+      <p id="memberDeleteText">删除后无法自动恢复。</p>
+      <p class="member-delete-error" id="memberDeleteError" role="alert" hidden></p>
+      <div class="member-delete-actions">
+        <button type="button" class="btn btn-outline" id="memberDeleteCancel">取消</button>
+        <button type="button" class="btn btn-danger" id="memberDeleteConfirm">确认删除</button>
+      </div>
+    </div>
+  </dialog>
 
   <footer class="footer">
     <div class="footer-inner">

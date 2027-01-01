@@ -135,6 +135,40 @@
     return data.user;
   }
 
+  async function adminSearch(query) {
+    const data = await request("/admin-search?q=" + encodeURIComponent(query));
+    return Array.isArray(data.accounts) ? data.accounts : [];
+  }
+
+  async function adminRegister(username, displayName, password) {
+    const data = await request("/admin-register", {
+      method: "POST",
+      body: { username, displayName, password },
+    });
+    return data.user;
+  }
+
+  async function adminBan(identifier, bannedUntil) {
+    const data = await request("/admin-ban", {
+      method: "POST",
+      body: { identifier, bannedUntil: bannedUntil || null },
+    });
+    return data.account;
+  }
+
+  async function adminPendingReports() {
+    const data = await request("/admin-reports");
+    return Array.isArray(data.reports) ? data.reports : [];
+  }
+
+  async function adminClearProfile(uid, field) {
+    const data = await request("/admin-clear-profile", {
+      method: "POST",
+      body: { uid, field },
+    });
+    return data.member;
+  }
+
   root.AuthAPI = Object.freeze({
     me,
     register,
@@ -146,6 +180,11 @@
     getMember,
     updateProfile,
     uploadAvatar,
+    adminSearch,
+    adminRegister,
+    adminBan,
+    adminPendingReports,
+    adminClearProfile,
     ApiError,
   });
 })(typeof window !== "undefined" ? window : globalThis);

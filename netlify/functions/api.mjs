@@ -35,7 +35,7 @@ const MAX_AVATAR_BYTES = 4 * 1024 * 1024;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SESSION_HASH_RE = /^[0-9a-f]{64}$/;
 const RPC_NAME_RE = /^[a-z_][a-z0-9_]*$/;
-const ACCOUNT_SELECT = "id,uid,username,display_name,avatar_url,bio,created_at,last_login_at";
+const ACCOUNT_SELECT = "id,uid,username,display_name,avatar_url,bio,banned_until,created_at,last_login_at";
 const REPORT_STATUS_LABELS = {
   0: "未处理",
   1: "处理中",
@@ -310,6 +310,30 @@ function roleFromRow(row) {
   return role || "游客";
 }
 
+function isAdminRole(value) {
+  const role = String(value || "").trim().toLowerCase();
+  return role === "admin" || role === "管理员";
+}
+
+function activeBanUntil(row) {
+  const raw = row && row.banned_until;
+  if (!raw) return null;
+  const timestamp = Date.parse(raw);
+  if (!Number.isFinite(timestamp) || timestamp <= Date.now()) return null;
+  return new Date(timestamp).toISOString();
+}
+
+function isBannedRow(row) {
+  return Boolean(activeBanUntil(row));
+}
+
+function banMessageForRow(row) {
+  const until = activeBanUntil(row);
+  return until
+    ? `账号已被封禁，解封时间：${until.slice(0, 16).replace("T", " ")} UTC。`
+    : "账号已被封禁。";
+}
+
 function displayNameFromRow(row) {
   const username = row && row.username != null ? String(row.username) : "";
   const raw = row && typeof row.display_name === "string" ? row.display_name.trim() : "";
@@ -317,6 +341,7 @@ function displayNameFromRow(row) {
 }
 
 function userFromRow(row, role) {
+  const normalizedRole = roleFromRow({ role });
   return {
     id: String(row.id),
     uid: row.uid == null ? null : String(row.uid),
@@ -324,7 +349,8 @@ function userFromRow(row, role) {
     displayName: displayNameFromRow(row),
     avatarUrl: avatarUrlFromRow(row),
     bio: row.bio ? String(row.bio) : "",
-    role: roleFromRow({ role }),
+    role: normalizedRole,
+    isAdmin: isAdminRole(normalizedRole),
     createdAt: row.created_at || null,
     lastLoginAt: row.last_login_at || row.created_at || null,
   };
@@ -435,6 +461,10 @@ async function getSessionUser(request) {
         await deleteSessionByHash(hash);
         return { user: null, token };
       }
+      if (isBannedRow(row)) {
+        await deleteSessionByHash(hash);
+        return { user: null, token };
+      }
       return { user: userFromRow(row, row.role), token };
     }
     const code = fast.data && fast.data.code;
@@ -467,6 +497,10 @@ async function getSessionUser(request) {
   const accounts = must(accountResult, "read account");
   const account = Array.isArray(accounts) ? accounts[0] : null;
   if (!account) {
+    await deleteSessionByHash(hash);
+    return { user: null, token };
+  }
+  if (isBannedRow(account)) {
     await deleteSessionByHash(hash);
     return { user: null, token };
   }
@@ -557,6 +591,9 @@ async function login(request) {
   }
 
   const account = await loadAccountById(row.id);
+  if (isBannedRow(account)) {
+    throw new ApiError(403, banMessageForRow(account), "ACCOUNT_BANNED");
+  }
   const [token, role] = await Promise.all([
     createSession(account.id),
     loadRole(account.id),
@@ -711,6 +748,18 @@ async function updateProfile(request) {
   return json({ user: userFromRow(row, user.role) }, 200);
 }
 
+function memberFromRow(row, role) {
+  return {
+    uid: row.uid == null ? null : String(row.uid),
+    username: String(row.username),
+    displayName: displayNameFromRow(row),
+    avatarUrl: avatarUrlFromRow(row),
+    bio: row.bio ? String(row.bio) : "",
+    role,
+    createdAt: row.created_at || null,
+  };
+}
+
 async function memberProfile(request) {
   const requestUrl = new URL(request.url);
   const uid = String(requestUrl.searchParams.get("uid") || "").trim();
@@ -726,20 +775,248 @@ async function memberProfile(request) {
     throw new ApiError(404, "没有找到这个成员主页。", "MEMBER_NOT_FOUND");
   }
   const role = await loadRole(row.id);
-  return json(
-    {
-      member: {
-        uid: row.uid == null ? null : String(row.uid),
-        username: String(row.username),
-        displayName: displayNameFromRow(row),
-        avatarUrl: avatarUrlFromRow(row),
-        bio: row.bio ? String(row.bio) : "",
-        role,
-        createdAt: row.created_at || null,
-      },
-    },
-    200
+  return json({ member: memberFromRow(row, role) }, 200);
+}
+
+async function requireAdmin(request) {
+  const { user } = await getSessionUser(request);
+  if (!user) {
+    throw new ApiError(401, MESSAGES.unauthenticated, "UNAUTHENTICATED");
+  }
+  if (!isAdminRole(user.role)) {
+    throw new ApiError(403, "需要管理员权限。", "FORBIDDEN");
+  }
+  return user;
+}
+
+function adminAccountFromRow(row) {
+  return {
+    id: String(row.id),
+    uid: row.uid == null ? null : String(row.uid),
+    username: String(row.username),
+    displayName: displayNameFromRow(row),
+    avatarUrl: avatarUrlFromRow(row),
+    role: roleFromRow(row),
+    bannedUntil: activeBanUntil(row),
+    isBanned: isBannedRow(row),
+    createdAt: row.created_at || null,
+  };
+}
+
+async function adminSearchAccounts(request) {
+  await requireAdmin(request);
+  const query = String(new URL(request.url).searchParams.get("q") || "").trim();
+  if (!query) {
+    throw new ApiError(400, "请输入查询内容。", "VALIDATION");
+  }
+  if ([...query].length > 64) {
+    throw new ApiError(400, "查询内容不能超过 64 个字符。", "VALIDATION");
+  }
+  const result = await rpc("admin_search_accounts", { p_query: query });
+  if (!result.ok) must(result, "admin search accounts");
+  const rows = Array.isArray(result.data) ? result.data : [];
+  return json({ accounts: rows.map(adminAccountFromRow) }, 200);
+}
+
+function adminPendingReportFromRow(row) {
+  return {
+    id: String(row.id),
+    reportedId: row.reported_id == null ? "" : String(row.reported_id),
+    reportedUsername: row.reported_username == null ? "" : String(row.reported_username),
+    reportedDisplayName: row.reported_display_name == null
+      ? ""
+      : String(row.reported_display_name),
+    reportedUid: row.reported_uid == null ? null : String(row.reported_uid),
+    reportedRole: roleFromRow({ role: row.reported_role }),
+    details: row.details ? String(row.details) : "",
+    createdAt: row.created_at || null,
+  };
+}
+
+async function adminPendingReports(request) {
+  await requireAdmin(request);
+  const result = await rpc("admin_pending_reports", {});
+  if (!result.ok) must(result, "admin pending reports");
+  const rows = Array.isArray(result.data) ? result.data : [];
+  return json({ reports: rows.map(adminPendingReportFromRow) }, 200);
+}
+
+const ADMIN_CLEARABLE_FIELDS = {
+  avatar: "avatar_url",
+  displayName: "display_name",
+  bio: "bio",
+};
+
+async function adminClearProfile(request) {
+  const admin = await requireAdmin(request);
+  const input = await readJson(request);
+  const uid = String(input.uid == null ? "" : input.uid).trim();
+  const field = String(input.field || "");
+  const column = ADMIN_CLEARABLE_FIELDS[field];
+  if (!column) {
+    throw new ApiError(400, "不支持删除这个主页字段。", "VALIDATION");
+  }
+  if (!/^[1-9][0-9]{0,18}$/.test(uid)) {
+    throw new ApiError(400, "成员 UID 格式不正确。", "VALIDATION");
+  }
+  const found = await rest(
+    `accounts?uid=eq.${encodeFilterValue(uid)}&select=${ACCOUNT_SELECT}&limit=1`
   );
+  const foundRows = must(found, "find profile for admin clear");
+  const row = Array.isArray(foundRows) ? foundRows[0] : null;
+  if (!row) {
+    throw new ApiError(404, "没有找到这个成员主页。", "MEMBER_NOT_FOUND");
+  }
+  if (String(row.id) === String(admin.id)) {
+    throw new ApiError(400, "不能在这里删除自己的资料，请使用编辑主页。", "VALIDATION");
+  }
+  const updated = await rest(
+    `accounts?id=eq.${encodeFilterValue(row.id)}&select=${ACCOUNT_SELECT}`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: { [column]: null },
+    }
+  );
+  const updatedRows = must(updated, "clear profile field");
+  const nextRow = Array.isArray(updatedRows) ? updatedRows[0] : null;
+  if (!nextRow || !nextRow.id) {
+    console.error("[MilkSec API] clear profile field returned an unexpected payload");
+    throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
+  }
+  if (field === "avatar" && row.avatar_url) {
+    await deleteAvatarObject(row.avatar_url);
+  }
+  const role = await loadRole(nextRow.id);
+  return json({ member: memberFromRow(nextRow, role) }, 200);
+}
+
+function cleanNickname(value) {
+  return Array.from(
+    String(value || "")
+      .replace(/[\u0000-\u001f\u007f]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+  )
+    .slice(0, 25)
+    .join("");
+}
+
+async function adminRegisterAccount(request) {
+  await requireAdmin(request);
+  const input = await readJson(request);
+  const username = typeof input.username === "string" ? input.username.trim() : "";
+  const password = typeof input.password === "string" ? input.password : "";
+  const displayName = cleanNickname(input.displayName);
+
+  if ([...username].length < 3 || [...username].length > 24) {
+    throw new ApiError(400, "账号长度需要在 3–24 位之间。", "VALIDATION");
+  }
+  if (/\s/u.test(username)) {
+    throw new ApiError(400, "账号里不能有空格。", "VALIDATION");
+  }
+  if ([...password].length < 6 || [...password].length > 64) {
+    throw new ApiError(400, "密码长度需要在 6–64 位之间。", "VALIDATION");
+  }
+  if (Array.from(displayName).length < 1 || Array.from(displayName).length > 24) {
+    throw new ApiError(400, "昵称长度需要在 1–24 个字符之间。", "VALIDATION");
+  }
+
+  const result = await rpc("admin_create_member", {
+    p_username: username,
+    p_password: password,
+    p_display_name: displayName,
+  });
+  if (!result.ok) {
+    const dbCode = result.data && result.data.code;
+    const dbMessage = result.data && result.data.message;
+    if (dbCode === "P0001") {
+      const message = String(dbMessage || "提交的内容不符合要求，请检查后再试。");
+      const duplicate = message.includes("已经被注册");
+      throw new ApiError(duplicate ? 409 : 400, message, duplicate ? "CONFLICT" : "VALIDATION");
+    }
+    must(result, "admin create member");
+  }
+  const row = Array.isArray(result.data) ? result.data[0] : null;
+  if (!row || !row.id) {
+    console.error("[MilkSec API] admin_create_member returned an unexpected payload");
+    throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
+  }
+  const account = await loadAccountById(row.id);
+  const role = await loadRole(account.id);
+  return json({ user: userFromRow(account, role) }, 201);
+}
+
+async function findAccountForBan(identifier) {
+  const raw = String(identifier || "").trim();
+  if (!raw) {
+    throw new ApiError(400, "请填写用户名、UID 或 UUID。", "VALIDATION");
+  }
+  if ([...raw].length > 64) {
+    throw new ApiError(400, "账号标识不能超过 64 个字符。", "VALIDATION");
+  }
+  let page;
+  if (UUID_RE.test(raw)) {
+    page = `accounts?id=eq.${encodeFilterValue(raw)}&select=${ACCOUNT_SELECT}&limit=1`;
+  } else if (/^[1-9][0-9]{0,18}$/.test(raw)) {
+    page = `accounts?uid=eq.${encodeFilterValue(raw)}&select=${ACCOUNT_SELECT}&limit=1`;
+  } else {
+    page = `accounts?username=ilike.${encodeFilterValue(raw)}&select=${ACCOUNT_SELECT}&limit=1`;
+  }
+  const result = await rest(page);
+  const rows = must(result, "find account for ban");
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) {
+    throw new ApiError(404, "没有找到这个账号。", "ACCOUNT_NOT_FOUND");
+  }
+  return row;
+}
+
+async function adminSetBan(request) {
+  const admin = await requireAdmin(request);
+  const input = await readJson(request);
+  const target = await findAccountForBan(input.identifier);
+  const targetId = requireUuid(target.id, "ban target");
+
+  let bannedUntil = null;
+  const rawUntil = input.bannedUntil;
+  if (rawUntil !== null && rawUntil !== undefined && String(rawUntil).trim() !== "") {
+    const timestamp = Date.parse(String(rawUntil));
+    if (!Number.isFinite(timestamp)) {
+      throw new ApiError(400, "封禁到期时间格式不正确。", "VALIDATION");
+    }
+    if (timestamp <= Date.now()) {
+      throw new ApiError(400, "封禁到期时间必须晚于当前时间。", "VALIDATION");
+    }
+    bannedUntil = new Date(timestamp).toISOString();
+  }
+  if (targetId === admin.id && bannedUntil) {
+    throw new ApiError(400, "不能封禁当前登录的管理员账号。", "VALIDATION");
+  }
+
+  const result = await rest(
+    `accounts?id=eq.${encodeFilterValue(targetId)}&select=${ACCOUNT_SELECT}`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: { banned_until: bannedUntil },
+    }
+  );
+  const rows = must(result, "update account ban");
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row || !row.id) {
+    console.error("[MilkSec API] update account ban returned an unexpected payload");
+    throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
+  }
+  if (bannedUntil) {
+    const deleteResult = await rest(
+      `sessions?user_id=eq.${encodeFilterValue(row.id)}`,
+      { method: "DELETE", headers: { Prefer: "return=minimal" } }
+    );
+    if (!deleteResult.ok) must(deleteResult, "clear banned sessions");
+  }
+  const role = await loadRole(row.id);
+  return json({ account: adminAccountFromRow({ ...row, role }) }, 200);
 }
 
 function avatarPublicUrl(baseUrl, objectPath) {
@@ -901,6 +1178,30 @@ async function handleRequest(request) {
         throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
       }
       return await memberProfile(request);
+    }
+    if (route === "admin-search") {
+      if (method !== "GET" && method !== "HEAD") {
+        throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      }
+      return await adminSearchAccounts(request);
+    }
+    if (route === "admin-register") {
+      if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      return await adminRegisterAccount(request);
+    }
+    if (route === "admin-ban") {
+      if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      return await adminSetBan(request);
+    }
+    if (route === "admin-reports") {
+      if (method !== "GET" && method !== "HEAD") {
+        throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      }
+      return await adminPendingReports(request);
+    }
+    if (route === "admin-clear-profile") {
+      if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      return await adminClearProfile(request);
     }
     if (route === "avatar") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
