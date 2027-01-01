@@ -44,10 +44,6 @@
     adminBanSubmit: document.getElementById("adminBanSubmit"),
     adminBanStatus: document.getElementById("adminBanStatus"),
     adminBanResult: document.getElementById("adminBanResult"),
-    adminReportsCount: document.getElementById("adminReportsCount"),
-    adminReportsRefresh: document.getElementById("adminReportsRefresh"),
-    adminReportsStatus: document.getElementById("adminReportsStatus"),
-    adminReportsList: document.getElementById("adminReportsList"),
     toast: document.getElementById("toast"),
   };
 
@@ -55,7 +51,6 @@
     account: null,
     checking: false,
     loggingOut: false,
-    adminReportsLoading: false,
   };
 
   let toastTimer = null;
@@ -143,7 +138,6 @@
     const label = displayLabel(account);
     if (el.adminPanel) el.adminPanel.hidden = !(account && account.isAdmin);
     if (!account || !account.isAdmin) clearAdminUi();
-    if (account && account.isAdmin) loadAdminReports();
     const profileHref = account.uid ? "/" + encodeURIComponent(account.uid) : "app.html";
     el.consoleName.textContent = label;
     if (el.consoleIdentityName) el.consoleIdentityName.textContent = label;
@@ -292,7 +286,6 @@
       [el.adminSearchStatus, el.adminSearchResults],
       [el.adminRegisterStatus, null],
       [el.adminBanStatus, el.adminBanResult],
-      [el.adminReportsStatus, el.adminReportsList],
     ].forEach(function (pair) {
       if (pair[0]) setAdminStatus(pair[0], "", "");
       if (pair[1]) pair[1].textContent = "";
@@ -300,7 +293,6 @@
     [el.adminSearchForm, el.adminRegisterForm, el.adminBanForm].forEach(function (form) {
       setFormBusy(form, false);
     });
-    if (el.adminReportsCount) el.adminReportsCount.textContent = "—";
   }
 
   function createAdminField(labelText, value, mono) {
@@ -489,95 +481,6 @@
       });
   }
 
-  function createAdminReport(report) {
-    const card = document.createElement("article");
-    card.className = "admin-report";
-
-    const head = document.createElement("div");
-    head.className = "admin-report-head";
-    const id = document.createElement("code");
-    id.className = "admin-report-id";
-    id.textContent = report.id;
-    id.title = "举报编号";
-    const time = document.createElement("span");
-    time.className = "admin-report-time";
-    time.textContent = formatDateTime(report.createdAt);
-    head.appendChild(id);
-    head.appendChild(time);
-
-    const target = document.createElement("div");
-    target.className = "admin-report-target";
-    const role = document.createElement("span");
-    role.className = "admin-report-role";
-    role.textContent = report.reportedRole || "游客";
-    const name = document.createElement("strong");
-    name.textContent =
-      report.reportedDisplayName || report.reportedUsername || report.reportedId || "未知成员";
-    target.appendChild(name);
-    if (report.reportedUsername) {
-      const username = document.createElement("span");
-      username.className = "mono";
-      username.textContent = "@" + report.reportedUsername;
-      target.appendChild(username);
-    }
-    if (report.reportedUid) {
-      const uid = document.createElement("span");
-      uid.className = "mono";
-      uid.textContent = "UID " + report.reportedUid;
-      target.appendChild(uid);
-    }
-    target.appendChild(role);
-
-    const filled = document.createElement("p");
-    filled.className = "admin-report-filled";
-    filled.textContent = "举报填写：" + (report.reportedId || "—");
-
-    const details = document.createElement("p");
-    details.className = "admin-report-details";
-    details.textContent = report.details || "（未填写举报详情）";
-
-    card.appendChild(head);
-    card.appendChild(target);
-    card.appendChild(filled);
-    card.appendChild(details);
-    return card;
-  }
-
-  function loadAdminReports() {
-    if (!state.account || !state.account.isAdmin || state.adminReportsLoading) return;
-    if (!el.adminReportsList) return;
-    state.adminReportsLoading = true;
-    if (el.adminReportsRefresh) el.adminReportsRefresh.disabled = true;
-    setAdminStatus(el.adminReportsStatus, "正在读取可处理举报…", "");
-    el.adminReportsList.textContent = "";
-    Promise.resolve(AuthAPI.adminPendingReports())
-      .then(function (reports) {
-        el.adminReportsCount.textContent = reports.length
-          ? "共 " + reports.length + " 条待处理"
-          : "暂无待处理举报";
-        if (!reports.length) {
-          setAdminStatus(el.adminReportsStatus, "当前没有可处理的举报。", "");
-          return;
-        }
-        setAdminStatus(el.adminReportsStatus, "", "");
-        reports.forEach(function (report) {
-          el.adminReportsList.appendChild(createAdminReport(report));
-        });
-      })
-      .catch(function (error) {
-        el.adminReportsCount.textContent = "—";
-        setAdminStatus(
-          el.adminReportsStatus,
-          error && error.message ? error.message : "读取失败，请稍后重试。",
-          "error"
-        );
-      })
-      .then(function () {
-        state.adminReportsLoading = false;
-        if (el.adminReportsRefresh) el.adminReportsRefresh.disabled = false;
-      });
-  }
-
   function bindEvents() {
     el.consoleRetry.addEventListener("click", checkSession);
     el.navLogout.addEventListener("click", handleLogout);
@@ -586,7 +489,6 @@
     if (el.adminSearchForm) el.adminSearchForm.addEventListener("submit", handleAdminSearch);
     if (el.adminRegisterForm) el.adminRegisterForm.addEventListener("submit", handleAdminRegister);
     if (el.adminBanForm) el.adminBanForm.addEventListener("submit", handleAdminBan);
-    if (el.adminReportsRefresh) el.adminReportsRefresh.addEventListener("click", loadAdminReports);
     window.addEventListener(
       "scroll",
       function () {

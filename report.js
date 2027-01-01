@@ -66,6 +66,14 @@
     reportMineAlertText: document.getElementById("reportMineAlertText"),
     reportMineList: document.getElementById("reportMineList"),
     reportMineEmpty: document.getElementById("reportMineEmpty"),
+    reportTabAdmin: document.getElementById("reportTabAdmin"),
+    reportAdminView: document.getElementById("reportAdminView"),
+    adminReportCount: document.getElementById("adminReportCount"),
+    adminReportRefresh: document.getElementById("adminReportRefresh"),
+    adminReportAlert: document.getElementById("adminReportAlert"),
+    adminReportAlertText: document.getElementById("adminReportAlertText"),
+    adminReportEmpty: document.getElementById("adminReportEmpty"),
+    adminReportList: document.getElementById("adminReportList"),
     toast: document.getElementById("toast"),
   };
 
@@ -75,6 +83,9 @@
     checking: false,
     querying: false,
     mineLoading: false,
+    adminLoading: false,
+    adminActionBusy: false,
+    adminReports: [],
     tab: "submit",
   };
 
@@ -236,17 +247,25 @@
   function showReportForm(account) {
     state.account = account;
     updateHeader(account);
+    el.reportTabAdmin.hidden = !account.isAdmin;
+    el.reportTabs.classList.toggle("is-admin", Boolean(account.isAdmin));
     const label = (account.displayName || "").trim() || account.username;
     el.reportIdentity.textContent = label + " · " + (account.role || "游客");
     el.reportLoading.hidden = true;
     el.reportLoginPrompt.hidden = true;
     el.reportFormWrap.hidden = false;
     if (state.tab === "mine") refreshMineView();
+    if (state.tab === "admin") {
+      if (account.isAdmin) loadAdminReports();
+      else setReportTab("submit");
+    }
   }
 
   function showLoggedOut() {
     state.account = null;
     updateHeader(null);
+    el.reportTabAdmin.hidden = true;
+    el.reportTabs.classList.remove("is-admin");
     clearForm();
     setLoading(false);
     showLoginPrompt(
@@ -256,19 +275,25 @@
       false
     );
     if (state.tab === "mine") refreshMineView();
+    if (state.tab === "admin") setReportTab("submit");
   }
 
   /* ---------- 举报 / 查询切换 ---------- */
   function setReportTab(tab) {
-    state.tab = tab === "query" ? "query" : tab === "mine" ? "mine" : "submit";
+    let next = tab === "query" ? "query" : tab === "mine" ? "mine" : tab === "admin" ? "admin" : "submit";
+    if (next === "admin" && !(state.account && state.account.isAdmin)) next = "submit";
+    state.tab = next;
     el.reportTabs.dataset.mode = state.tab;
     el.reportTabSubmit.setAttribute("aria-selected", String(state.tab === "submit"));
     el.reportTabQuery.setAttribute("aria-selected", String(state.tab === "query"));
     el.reportTabMine.setAttribute("aria-selected", String(state.tab === "mine"));
+    el.reportTabAdmin.setAttribute("aria-selected", String(state.tab === "admin"));
     el.reportSubmitView.hidden = state.tab !== "submit";
     el.reportQueryView.hidden = state.tab !== "query";
     el.reportMineView.hidden = state.tab !== "mine";
+    el.reportAdminView.hidden = state.tab !== "admin";
     if (state.tab === "mine") refreshMineView();
+    if (state.tab === "admin") loadAdminReports();
   }
 
   function clearQueryInputError() {
@@ -489,6 +514,235 @@
       });
   }
 
+  /* ---------- 管理员举报受理 ---------- */
+  function isAdminAccount(account) {
+    return Boolean(account && account.isAdmin);
+  }
+
+  function clearAdminReportAlert() {
+    el.adminReportAlert.hidden = true;
+    el.adminReportAlertText.textContent = "";
+  }
+
+  function showAdminReportAlert(message) {
+    el.adminReportAlertText.textContent = message;
+    el.adminReportAlert.hidden = false;
+  }
+
+  function setAdminActionBusy(busy) {
+    state.adminActionBusy = Boolean(busy);
+    if (!el.adminReportList) return;
+    el.adminReportList.querySelectorAll("button, textarea").forEach(function (node) {
+      node.disabled = state.adminActionBusy;
+    });
+  }
+
+  function createAdminReportCard(report) {
+    const status = reportStatusValue(report);
+    const statusLabel = reportStatusLabels[status];
+    const card = makeNode("article", "admin-report" + (status === 1 ? " is-processing" : ""));
+
+    const head = makeNode("div", "admin-report-head");
+    head.appendChild(makeNode("code", "admin-report-id", report.id || "—"));
+    const meta = makeNode("div", "admin-report-meta");
+    meta.appendChild(makeNode("span", "query-status status-" + status, statusLabel));
+    meta.appendChild(makeNode("span", "admin-report-time", formatDateTime(report.createdAt)));
+    head.appendChild(meta);
+
+    const target = makeNode("div", "admin-report-target");
+    const name = makeNode(
+      "strong",
+      "",
+      report.reportedDisplayName || report.reportedUsername || report.reportedId || "未知成员"
+    );
+    target.appendChild(name);
+    if (report.reportedUsername) {
+      target.appendChild(makeNode("span", "mono", "@" + report.reportedUsername));
+    }
+    if (report.reportedUid) {
+      target.appendChild(makeNode("span", "mono", "UID " + report.reportedUid));
+    }
+    target.appendChild(makeNode("span", "admin-report-role", report.reportedRole || "游客"));
+
+    const filled = makeNode("p", "admin-report-filled", "举报填写：" + (report.reportedId || "—"));
+    const details = makeNode("p", "admin-report-details", report.details || "（未填写举报详情）");
+    card.append(head, target, filled, details);
+
+    if (status === 0) {
+      const actions = makeNode("div", "report-admin-actions");
+      const accept = makeNode("button", "btn btn-primary report-admin-action", "受理");
+      accept.type = "button";
+      accept.setAttribute("data-admin-action", "accept");
+      accept.setAttribute("data-report-id", report.id || "");
+      actions.appendChild(accept);
+      card.appendChild(actions);
+      return card;
+    }
+
+    if (status === 1) {
+      const handler = makeNode(
+        "p",
+        "admin-report-filled",
+        "处理人：" + (report.handler || "Server Console Forcely")
+      );
+      const feedback = makeNode("div", "report-admin-feedback");
+      const feedbackId = "adminFeedback-" + report.id;
+      const label = makeNode("label", "", "处理反馈");
+      label.htmlFor = feedbackId;
+      const textarea = document.createElement("textarea");
+      textarea.id = feedbackId;
+      textarea.rows = 3;
+      textarea.maxLength = 300;
+      textarea.placeholder = "填写处理反馈（选填，最多 300 字）";
+      textarea.value = report.result || "";
+      feedback.append(label, textarea);
+
+      const actions = makeNode("div", "report-admin-actions");
+      const reject = makeNode("button", "btn btn-danger report-admin-action", "驳回");
+      reject.type = "button";
+      reject.setAttribute("data-admin-action", "reject");
+      reject.setAttribute("data-report-id", report.id || "");
+      const complete = makeNode("button", "btn btn-primary report-admin-action", "处理完毕");
+      complete.type = "button";
+      complete.setAttribute("data-admin-action", "complete");
+      complete.setAttribute("data-report-id", report.id || "");
+      actions.append(reject, complete);
+      card.append(handler, feedback, actions);
+    }
+    return card;
+  }
+
+  function renderAdminReports(reports) {
+    const list = Array.isArray(reports) ? reports : [];
+    state.adminReports = list;
+    el.adminReportList.replaceChildren();
+    if (!list.length) {
+      el.adminReportCount.textContent = "暂无需要处理的举报";
+      el.adminReportEmpty.hidden = false;
+      el.adminReportList.hidden = true;
+      return;
+    }
+    const pending = list.filter(function (report) {
+      return reportStatusValue(report) === 0;
+    }).length;
+    const processing = list.length - pending;
+    el.adminReportCount.textContent = "待受理 " + pending + " 条 · 处理中 " + processing + " 条";
+    list.forEach(function (report) {
+      el.adminReportList.appendChild(createAdminReportCard(report));
+    });
+    el.adminReportEmpty.hidden = true;
+    el.adminReportList.hidden = false;
+  }
+
+  function loadAdminReports() {
+    if (!isAdminAccount(state.account) || state.adminLoading) return;
+    if (typeof AuthAPI === "undefined" || typeof AuthAPI.adminPendingReports !== "function") {
+      showAdminReportAlert("举报受理功能还没有加载好，请刷新页面后再试。");
+      return;
+    }
+    state.adminLoading = true;
+    el.adminReportRefresh.disabled = true;
+    el.adminReportCount.textContent = "正在读取…";
+    el.adminReportEmpty.hidden = true;
+    el.adminReportList.hidden = true;
+    clearAdminReportAlert();
+    Promise.resolve(AuthAPI.adminPendingReports())
+      .then(function (reports) {
+        state.adminLoading = false;
+        el.adminReportRefresh.disabled = false;
+        markServiceOnline();
+        renderAdminReports(reports);
+      })
+      .catch(function (error) {
+        state.adminLoading = false;
+        el.adminReportRefresh.disabled = false;
+        el.adminReportCount.textContent = "—";
+        if (error && error.code === "UNAUTHENTICATED") {
+          markServiceOnline();
+          showLoggedOut();
+          return;
+        }
+        const message = error && error.message ? error.message : "读取举报失败，请稍后再试。";
+        if (isConnectionError(error)) markServiceIssue(message);
+        showAdminReportAlert(message);
+      });
+  }
+
+  function handleAdminReportClick(event) {
+    const button = event.target.closest("[data-admin-action]");
+    if (!button || state.adminActionBusy) return;
+    const action = button.getAttribute("data-admin-action");
+    const reportId = button.getAttribute("data-report-id");
+    if (!reportId) return;
+    clearAdminReportAlert();
+
+    if (action === "accept") {
+      if (typeof AuthAPI === "undefined" || typeof AuthAPI.adminAcceptReport !== "function") {
+        showAdminReportAlert("举报受理功能还没有加载好，请刷新页面后再试。");
+        return;
+      }
+      setAdminActionBusy(true);
+      Promise.resolve(AuthAPI.adminAcceptReport(reportId))
+        .then(function (updated) {
+          markServiceOnline();
+          const list = state.adminReports.map(function (report) {
+            return report.id === reportId ? Object.assign({}, report, updated || {}) : report;
+          });
+          setAdminActionBusy(false);
+          renderAdminReports(list);
+          showToast("举报已受理。", "success");
+        })
+        .catch(function (error) {
+          setAdminActionBusy(false);
+          if (error && error.code === "UNAUTHENTICATED") {
+            markServiceOnline();
+            showLoggedOut();
+            return;
+          }
+          const message = error && error.message ? error.message : "受理失败，请稍后再试。";
+          if (isConnectionError(error)) markServiceIssue(message);
+          showAdminReportAlert(message);
+        });
+      return;
+    }
+
+    if (action !== "complete" && action !== "reject") return;
+    if (typeof AuthAPI === "undefined" || typeof AuthAPI.adminFinalizeReport !== "function") {
+      showAdminReportAlert("举报处理功能还没有加载好，请刷新页面后再试。");
+      return;
+    }
+    const card = button.closest(".admin-report");
+    const textarea = card ? card.querySelector(".report-admin-feedback textarea") : null;
+    const result = textarea ? textarea.value.trim() : "";
+    if (charLength(result) > 300) {
+      showAdminReportAlert("处理反馈不能超过 300 个字。");
+      return;
+    }
+    setAdminActionBusy(true);
+    Promise.resolve(AuthAPI.adminFinalizeReport(reportId, action, result))
+      .then(function () {
+        markServiceOnline();
+        setAdminActionBusy(false);
+        renderAdminReports(
+          state.adminReports.filter(function (report) {
+            return report.id !== reportId;
+          })
+        );
+        showToast(action === "reject" ? "举报已驳回。" : "举报已处理完毕。", "success");
+      })
+      .catch(function (error) {
+        setAdminActionBusy(false);
+        if (error && error.code === "UNAUTHENTICATED") {
+          markServiceOnline();
+          showLoggedOut();
+          return;
+        }
+        const message = error && error.message ? error.message : "处理失败，请稍后再试。";
+        if (isConnectionError(error)) markServiceIssue(message);
+        showAdminReportAlert(message);
+      });
+  }
+
   async function checkSession() {
     if (state.checking) return;
     state.checking = true;
@@ -508,6 +762,9 @@
     } catch (error) {
       state.account = null;
       updateHeader(null);
+      el.reportTabAdmin.hidden = true;
+      el.reportTabs.classList.remove("is-admin");
+      if (state.tab === "admin") setReportTab("submit");
       clearForm();
       markServiceIssue("服务暂时不可用，请稍后重试。");
       showLoginPrompt(
@@ -648,6 +905,8 @@
       setReportTab("query");
       el.reportQueryButton.click();
     });
+    el.adminReportRefresh.addEventListener("click", loadAdminReports);
+    el.adminReportList.addEventListener("click", handleAdminReportClick);
 
     ["reportedId", "reportDetails"].forEach(function (name) {
       el[name].addEventListener("input", function () {

@@ -820,16 +820,13 @@ async function adminSearchAccounts(request) {
 
 function adminPendingReportFromRow(row) {
   return {
-    id: String(row.id),
-    reportedId: row.reported_id == null ? "" : String(row.reported_id),
+    ...reportFromRow(row),
     reportedUsername: row.reported_username == null ? "" : String(row.reported_username),
     reportedDisplayName: row.reported_display_name == null
       ? ""
       : String(row.reported_display_name),
     reportedUid: row.reported_uid == null ? null : String(row.reported_uid),
     reportedRole: roleFromRow({ role: row.reported_role }),
-    details: row.details ? String(row.details) : "",
-    createdAt: row.created_at || null,
   };
 }
 
@@ -839,6 +836,74 @@ async function adminPendingReports(request) {
   if (!result.ok) must(result, "admin pending reports");
   const rows = Array.isArray(result.data) ? result.data : [];
   return json({ reports: rows.map(adminPendingReportFromRow) }, 200);
+}
+
+function adminHandlerName(admin) {
+  return (admin && (admin.displayName || admin.username)) || DEFAULT_HANDLER;
+}
+
+async function adminAcceptReport(request) {
+  const admin = await requireAdmin(request);
+  const input = await readJson(request);
+  const reportId = String(input.id || "").trim();
+  if (!UUID_RE.test(reportId)) {
+    throw new ApiError(400, "举报编号格式不正确。", "VALIDATION");
+  }
+  const result = await rpc("admin_accept_report", {
+    p_report_id: reportId,
+    p_handler: adminHandlerName(admin),
+  });
+  if (!result.ok) {
+    const dbCode = result.data && result.data.code;
+    const dbMessage = result.data && result.data.message;
+    if (dbCode === "P0001") {
+      throw new ApiError(409, String(dbMessage || "这条举报当前不能受理。"), "REPORT_STATE");
+    }
+    must(result, "admin accept report");
+  }
+  const row = Array.isArray(result.data) ? result.data[0] : null;
+  if (!row || !row.id) {
+    console.error("[MilkSec API] admin_accept_report returned an unexpected payload");
+    throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
+  }
+  return json({ report: reportFromRow(row) }, 200);
+}
+
+async function adminFinalizeReport(request) {
+  const admin = await requireAdmin(request);
+  const input = await readJson(request);
+  const reportId = String(input.id || "").trim();
+  const action = String(input.action || "");
+  const result = typeof input.result === "string" ? input.result.trim() : "";
+  if (!UUID_RE.test(reportId)) {
+    throw new ApiError(400, "举报编号格式不正确。", "VALIDATION");
+  }
+  if (action !== "complete" && action !== "reject") {
+    throw new ApiError(400, "处理结果只能是处理完毕或驳回。", "VALIDATION");
+  }
+  if ([...result].length > 300) {
+    throw new ApiError(400, "处理反馈不能超过 300 个字。", "VALIDATION");
+  }
+  const resultRpc = await rpc("admin_finalize_report", {
+    p_report_id: reportId,
+    p_status: action === "complete" ? 2 : 3,
+    p_handler: adminHandlerName(admin),
+    p_result: result,
+  });
+  if (!resultRpc.ok) {
+    const dbCode = resultRpc.data && resultRpc.data.code;
+    const dbMessage = resultRpc.data && resultRpc.data.message;
+    if (dbCode === "P0001") {
+      throw new ApiError(409, String(dbMessage || "这条举报当前不能处理。"), "REPORT_STATE");
+    }
+    must(resultRpc, "admin finalize report");
+  }
+  const row = Array.isArray(resultRpc.data) ? resultRpc.data[0] : null;
+  if (!row || !row.id) {
+    console.error("[MilkSec API] admin_finalize_report returned an unexpected payload");
+    throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
+  }
+  return json({ report: reportFromRow(row) }, 200);
 }
 
 const ADMIN_CLEARABLE_FIELDS = {
@@ -1202,6 +1267,14 @@ async function handleRequest(request) {
     if (route === "admin-clear-profile") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
       return await adminClearProfile(request);
+    }
+    if (route === "admin-accept-report") {
+      if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      return await adminAcceptReport(request);
+    }
+    if (route === "admin-finalize-report") {
+      if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      return await adminFinalizeReport(request);
     }
     if (route === "avatar") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");

@@ -169,6 +169,22 @@
     return data.member;
   }
 
+  async function adminAcceptReport(reportId) {
+    const data = await request("/admin-accept-report", {
+      method: "POST",
+      body: { id: reportId },
+    });
+    return data.report;
+  }
+
+  async function adminFinalizeReport(reportId, action, result) {
+    const data = await request("/admin-finalize-report", {
+      method: "POST",
+      body: { id: reportId, action, result: result || "" },
+    });
+    return data.report;
+  }
+
   root.AuthAPI = Object.freeze({
     me,
     register,
@@ -185,6 +201,8 @@
     adminBan,
     adminPendingReports,
     adminClearProfile,
+    adminAcceptReport,
+    adminFinalizeReport,
     ApiError,
   });
 })(typeof window !== "undefined" ? window : globalThis);
