@@ -24,6 +24,11 @@
     reportForm: document.getElementById("reportForm"),
     reportField: document.getElementById("reportField"),
     reportedId: document.getElementById("reportedId"),
+    reportedSearch: document.getElementById("reportedSearch"),
+    reportedSelectedRow: document.getElementById("reportedSelectedRow"),
+    reportedSelected: document.getElementById("reportedSelected"),
+    reportedSearchClear: document.getElementById("reportedSearchClear"),
+    reportedSearchResults: document.getElementById("reportedSearchResults"),
     reportedIdError: document.getElementById("reportedIdError"),
     reportDetailsField: document.getElementById("reportDetailsField"),
     reportDetails: document.getElementById("reportDetails"),
@@ -86,6 +91,10 @@
     adminLoading: false,
     adminActionBusy: false,
     adminReports: [],
+    searchSeq: 0,
+    searchTimer: null,
+    selectedMember: null,
+    searchResults: [],
     tab: "submit",
   };
 
@@ -180,7 +189,7 @@
     if (name === "reportedId") {
       el.reportField.classList.remove("has-error");
       el.reportedIdError.textContent = "";
-      el.reportedId.removeAttribute("aria-invalid");
+      el.reportedSearch.removeAttribute("aria-invalid");
     } else {
       el.reportDetailsField.classList.remove("has-error");
       el.reportDetailsError.textContent = "";
@@ -192,7 +201,7 @@
     if (name === "reportedId") {
       el.reportField.classList.add("has-error");
       el.reportedIdError.textContent = message;
-      el.reportedId.setAttribute("aria-invalid", "true");
+      el.reportedSearch.setAttribute("aria-invalid", "true");
     } else {
       el.reportDetailsField.classList.add("has-error");
       el.reportDetailsError.textContent = message;
@@ -215,8 +224,191 @@
     el.reportAlert.hidden = false;
   }
 
-  function clearForm() {
+  /* ---------- 被举报成员搜索 ---------- */
+  function memberOptionLabel(member) {
+    const name = member.displayName || member.username || "成员";
+    return name + "（@" + member.username + " · UID " + (member.uid || "—") + "）";
+  }
+
+  function hideReportedResults() {
+    el.reportedSearchResults.hidden = true;
+    el.reportedSearchResults.replaceChildren();
+    el.reportedSearch.setAttribute("aria-expanded", "false");
+  }
+
+  function showReportedSearchMessage(message) {
+    const item = document.createElement("li");
+    item.className = "report-user-empty";
+    item.textContent = message;
+    el.reportedSearchResults.replaceChildren(item);
+    el.reportedSearchResults.hidden = false;
+    el.reportedSearch.setAttribute("aria-expanded", "true");
+  }
+
+  function resetReportedSearch() {
+    state.searchSeq += 1;
+    window.clearTimeout(state.searchTimer);
+    state.searchTimer = null;
+    state.selectedMember = null;
+    state.searchResults = [];
     el.reportedId.value = "";
+    el.reportedSearch.value = "";
+    el.reportedSelectedRow.hidden = true;
+    el.reportedSelected.textContent = "";
+    hideReportedResults();
+  }
+
+  function applyResultAvatar(node, member) {
+    const label = member.displayName || member.username || "M";
+    if (member.avatarUrl) {
+      node.style.backgroundImage =
+        'url("' + String(member.avatarUrl).replace(/["\\\n\r]/g, encodeURIComponent) + '")';
+      node.textContent = "";
+    } else {
+      node.style.backgroundImage = "";
+      node.textContent = Array.from(label)[0].toUpperCase();
+    }
+  }
+
+  function renderReportedResults(members) {
+    if (!members.length) {
+      showReportedSearchMessage("没有找到匹配的成员。");
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    members.forEach(function (member) {
+      const item = document.createElement("li");
+      item.setAttribute("role", "option");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "report-user-option";
+      button.setAttribute("data-member-id", member.id);
+
+      const avatar = document.createElement("span");
+      avatar.className = "report-user-avatar";
+      avatar.setAttribute("aria-hidden", "true");
+      applyResultAvatar(avatar, member);
+
+      const main = document.createElement("span");
+      main.className = "report-user-main";
+      const name = document.createElement("span");
+      name.className = "report-user-name";
+      name.textContent = member.displayName || member.username || "成员";
+      const meta = document.createElement("span");
+      meta.className = "report-user-meta";
+      meta.textContent = "@" + member.username + " · UID " + (member.uid || "—");
+      main.append(name, meta);
+
+      const role = document.createElement("span");
+      role.className = "report-user-role";
+      role.textContent = member.role || "游客";
+
+      button.append(avatar, main, role);
+      item.appendChild(button);
+      fragment.appendChild(item);
+    });
+    el.reportedSearchResults.replaceChildren(fragment);
+    el.reportedSearchResults.hidden = false;
+    el.reportedSearch.setAttribute("aria-expanded", "true");
+  }
+
+  function selectReportedMember(member) {
+    state.selectedMember = member;
+    el.reportedId.value = member.id;
+    el.reportedSearch.value = memberOptionLabel(member);
+    el.reportedSelected.textContent =
+      "已选择：" + memberOptionLabel(member) + " · " + (member.role || "游客");
+    el.reportedSelectedRow.hidden = false;
+    hideReportedResults();
+    clearInputError("reportedId");
+    clearFeedback();
+  }
+
+  function searchReportedMembers(query) {
+    if (typeof AuthAPI === "undefined" || typeof AuthAPI.searchMembers !== "function") {
+      setInputError("reportedId", "成员搜索功能还没有加载好，请刷新页面后再试。");
+      return;
+    }
+    const seq = ++state.searchSeq;
+    showReportedSearchMessage("正在搜索…");
+    Promise.resolve(AuthAPI.searchMembers(query))
+      .then(function (members) {
+        if (seq !== state.searchSeq) return;
+        state.searchResults = Array.isArray(members) ? members : [];
+        renderReportedResults(state.searchResults);
+      })
+      .catch(function (error) {
+        if (seq !== state.searchSeq) return;
+        state.searchResults = [];
+        hideReportedResults();
+        if (error && error.code === "UNAUTHENTICATED") {
+          markServiceOnline();
+          showLoggedOut();
+          return;
+        }
+        const message = error && error.message ? error.message : "搜索成员失败，请稍后再试。";
+        if (isConnectionError(error)) markServiceIssue(message);
+        setInputError("reportedId", message);
+      });
+  }
+
+  function handleReportedSearchInput() {
+    clearInputError("reportedId");
+    clearFeedback();
+    window.clearTimeout(state.searchTimer);
+    state.searchSeq += 1;
+
+    if (state.selectedMember) {
+      state.selectedMember = null;
+      el.reportedId.value = "";
+      el.reportedSelectedRow.hidden = true;
+    }
+    const query = el.reportedSearch.value.trim();
+    if (!query) {
+      state.searchResults = [];
+      hideReportedResults();
+      return;
+    }
+    state.searchTimer = window.setTimeout(function () {
+      searchReportedMembers(query);
+    }, 220);
+  }
+
+  function handleReportedResultClick(event) {
+    const button = event.target.closest("[data-member-id]");
+    if (!button) return;
+    const member = state.searchResults.find(function (item) {
+      return item.id === button.getAttribute("data-member-id");
+    });
+    if (member) selectReportedMember(member);
+  }
+
+  function handleReportedSearchKeydown(event) {
+    const first = el.reportedSearchResults.querySelector("[data-member-id]");
+    if (event.key === "Escape") {
+      hideReportedResults();
+      return;
+    }
+    if (event.key === "ArrowDown" && first) {
+      event.preventDefault();
+      first.focus();
+      return;
+    }
+    if (event.key === "Enter" && first && !el.reportedSearchResults.hidden) {
+      event.preventDefault();
+      first.click();
+    }
+  }
+
+  function handleReportedSearchClear() {
+    resetReportedSearch();
+    clearInputError("reportedId");
+    clearFeedback();
+    el.reportedSearch.focus();
+  }
+
+  function clearForm() {
+    resetReportedSearch();
     el.reportDetails.value = "";
     clearInputError("reportedId");
     clearInputError("reportDetails");
@@ -227,8 +419,10 @@
     state.loading = Boolean(isLoading);
     el.reportButton.disabled = state.loading;
     el.reportButton.classList.toggle("is-loading", state.loading);
-    el.reportedId.disabled = state.loading;
+    el.reportedSearch.disabled = state.loading;
+    el.reportedSearchClear.disabled = state.loading;
     el.reportDetails.disabled = state.loading;
+    if (state.loading) hideReportedResults();
     el.reportLabel.textContent = state.loading ? "提交中…" : "举报";
     el.navLogout.disabled = state.loading;
   }
@@ -283,6 +477,7 @@
     let next = tab === "query" ? "query" : tab === "mine" ? "mine" : tab === "admin" ? "admin" : "submit";
     if (next === "admin" && !(state.account && state.account.isAdmin)) next = "submit";
     state.tab = next;
+    if (state.tab !== "submit") hideReportedResults();
     el.reportTabs.dataset.mode = state.tab;
     el.reportTabSubmit.setAttribute("aria-selected", String(state.tab === "submit"));
     el.reportTabQuery.setAttribute("aria-selected", String(state.tab === "query"));
@@ -790,14 +985,11 @@
     let firstInvalid = null;
 
     if (!reportedId) {
-      setInputError("reportedId", "请填写被举报id。");
-      firstInvalid = el.reportedId;
-    } else if (charLength(reportedId) > REPORTED_ID_MAX) {
-      setInputError("reportedId", "被举报id不能超过 64 个字符。");
-      firstInvalid = el.reportedId;
-    } else if (/\s/u.test(reportedId)) {
-      setInputError("reportedId", "被举报id里不能有空格。");
-      firstInvalid = el.reportedId;
+      setInputError("reportedId", "请从搜索结果中选择被举报成员。");
+      firstInvalid = el.reportedSearch;
+    } else if (!reportIdPattern.test(reportedId)) {
+      setInputError("reportedId", "被举报成员无效，请重新搜索并选择。");
+      firstInvalid = el.reportedSearch;
     }
 
     if (charLength(reportDetails) > REPORT_DETAILS_MAX) {
@@ -832,7 +1024,7 @@
       .then(function (report) {
         setLoading(false);
         markServiceOnline();
-        el.reportedId.value = "";
+        resetReportedSearch();
         el.reportDetails.value = "";
         clearInputError("reportedId");
         clearInputError("reportDetails");
@@ -846,7 +1038,7 @@
           clearQueryInputError();
         }
         showToast("举报已提交。", "success");
-        el.reportedId.focus();
+        el.reportedSearch.focus();
       })
       .catch(function (error) {
         setLoading(false);
@@ -908,11 +1100,16 @@
     el.adminReportRefresh.addEventListener("click", loadAdminReports);
     el.adminReportList.addEventListener("click", handleAdminReportClick);
 
-    ["reportedId", "reportDetails"].forEach(function (name) {
-      el[name].addEventListener("input", function () {
-        clearInputError(name);
-        clearFeedback();
-      });
+    el.reportedSearch.addEventListener("input", handleReportedSearchInput);
+    el.reportedSearch.addEventListener("keydown", handleReportedSearchKeydown);
+    el.reportedSearchResults.addEventListener("click", handleReportedResultClick);
+    el.reportedSearchClear.addEventListener("click", handleReportedSearchClear);
+    el.reportDetails.addEventListener("input", function () {
+      clearInputError("reportDetails");
+      clearFeedback();
+    });
+    document.addEventListener("click", function (event) {
+      if (!el.reportField.contains(event.target)) hideReportedResults();
     });
 
     window.addEventListener(

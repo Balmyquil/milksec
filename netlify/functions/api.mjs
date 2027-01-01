@@ -629,15 +629,22 @@ async function report(request) {
   const reportedId = typeof input.reportedId === "string" ? input.reportedId.trim() : "";
   const details = typeof input.details === "string" ? input.details.trim() : "";
 
-  if (!reportedId) throw new ApiError(400, "请填写被举报id。", "VALIDATION");
-  if ([...reportedId].length > 64) {
-    throw new ApiError(400, "被举报id不能超过 64 个字符。", "VALIDATION");
+  if (!reportedId) {
+    throw new ApiError(400, "请选择被举报成员。", "VALIDATION");
   }
-  if (/\s/u.test(reportedId)) {
-    throw new ApiError(400, "被举报id里不能有空格。", "VALIDATION");
+  if (!UUID_RE.test(reportedId)) {
+    throw new ApiError(400, "被举报成员无效，请从搜索结果中选择。", "VALIDATION");
   }
   if ([...details].length > 300) {
     throw new ApiError(400, "举报详情不能超过 300 个字。", "VALIDATION");
+  }
+
+  const accountResult = await rest(
+    `accounts?id=eq.${encodeFilterValue(reportedId)}&select=id&limit=1`
+  );
+  const accounts = must(accountResult, "verify reported account");
+  if (!Array.isArray(accounts) || !accounts[0]) {
+    throw new ApiError(400, "被举报成员不存在，请重新搜索选择。", "VALIDATION");
   }
 
   const result = await rest("reports", {
@@ -776,6 +783,35 @@ async function memberProfile(request) {
   }
   const role = await loadRole(row.id);
   return json({ member: memberFromRow(row, role) }, 200);
+}
+
+function publicMemberOptionFromRow(row) {
+  return {
+    id: String(row.id),
+    uid: row.uid == null ? null : String(row.uid),
+    username: String(row.username),
+    displayName: displayNameFromRow(row),
+    avatarUrl: avatarUrlFromRow(row),
+    role: roleFromRow(row),
+  };
+}
+
+async function searchMembers(request) {
+  const { user } = await getSessionUser(request);
+  if (!user) {
+    throw new ApiError(401, MESSAGES.unauthenticated, "UNAUTHENTICATED");
+  }
+  const query = String(new URL(request.url).searchParams.get("q") || "").trim();
+  if (!query) {
+    throw new ApiError(400, "请输入 UID、昵称或用户名。", "VALIDATION");
+  }
+  if ([...query].length > 64) {
+    throw new ApiError(400, "搜索内容不能超过 64 个字符。", "VALIDATION");
+  }
+  const result = await rpc("search_members", { p_query: query });
+  if (!result.ok) must(result, "search members");
+  const rows = Array.isArray(result.data) ? result.data : [];
+  return json({ members: rows.map(publicMemberOptionFromRow) }, 200);
 }
 
 async function requireAdmin(request) {
@@ -1243,6 +1279,12 @@ async function handleRequest(request) {
         throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
       }
       return await memberProfile(request);
+    }
+    if (route === "member-search") {
+      if (method !== "GET" && method !== "HEAD") {
+        throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      }
+      return await searchMembers(request);
     }
     if (route === "admin-search") {
       if (method !== "GET" && method !== "HEAD") {

@@ -158,15 +158,24 @@
 
                   <div class="field" id="reportField">
                     <div class="field-top">
-                      <label for="reportedId">被举报id</label>
-                      <span class="field-hint">1–64 位 · 不含空格</span>
+                      <label for="reportedSearch">被举报成员</label>
+                      <span class="field-hint">按 UID / 昵称 / 用户名搜索</span>
                     </div>
-                    <div class="input-wrap">
-                      <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <path d="M6.5 20V5.2M6.5 5.2h10.8l-2 4 2 4H6.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-                      </svg>
-                      <input id="reportedId" name="reportedId" type="text" placeholder="输入被举报id" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" aria-describedby="reportedIdError">
+                    <div class="report-user-combo">
+                      <div class="input-wrap">
+                        <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <circle cx="10.8" cy="10.8" r="6.2" stroke="currentColor" stroke-width="1.7"/>
+                          <path d="m15.5 15.5 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                        </svg>
+                        <input id="reportedSearch" type="text" placeholder="输入 UID、昵称或用户名搜索" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" aria-describedby="reportedIdError" aria-autocomplete="list" aria-controls="reportedSearchResults" aria-expanded="false">
+                      </div>
+                      <div class="report-selected-row" id="reportedSelectedRow" hidden>
+                        <span id="reportedSelected"></span>
+                        <button type="button" class="report-user-clear" id="reportedSearchClear">重新选择</button>
+                      </div>
+                      <ul class="report-user-results" id="reportedSearchResults" role="listbox" aria-label="成员搜索结果" hidden></ul>
                     </div>
+                    <input id="reportedId" name="reportedId" type="hidden">
                     <p class="field-error" id="reportedIdError"></p>
                   </div>
 

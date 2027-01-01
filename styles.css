@@ -1299,6 +1299,115 @@ main { display: block; }
 .report-tabs.is-admin { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .report-tabs.is-admin::before { width: calc(25% - 3px); }
 .report-tabs[data-mode="admin"]::before { transform: translateX(300%); }
+.report-user-combo { position: relative; }
+.report-user-results {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  top: calc(100% + 6px);
+  max-height: 290px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: #041014;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .55);
+}
+.report-user-results li { margin: 0; }
+.report-user-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 9px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.report-user-option:hover,
+.report-user-option:focus-visible {
+  outline: none;
+  background: rgba(103, 255, 195, .09);
+}
+.report-user-avatar {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: linear-gradient(135deg, rgba(103, 255, 195, .18), rgba(87, 215, 255, .07));
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  color: var(--green);
+  font-family: var(--mono);
+  font-size: .78rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.report-user-main { flex: 1 1 auto; min-width: 0; }
+.report-user-name {
+  display: block;
+  color: var(--ink);
+  font-size: .78rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.report-user-meta {
+  display: block;
+  margin-top: 1px;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: .58rem;
+  overflow-wrap: anywhere;
+}
+.report-user-role {
+  flex: 0 0 auto;
+  color: var(--cyan);
+  font-family: var(--mono);
+  font-size: .55rem;
+  white-space: nowrap;
+}
+.report-user-empty {
+  padding: 10px 9px;
+  color: var(--faint);
+  font-size: .7rem;
+}
+.report-selected-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(103, 255, 195, .25);
+  border-radius: 4px;
+  background: rgba(103, 255, 195, .05);
+  color: var(--muted);
+  font-size: .72rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.report-user-clear {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--green);
+  font: inherit;
+  font-size: .66rem;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.report-user-clear:disabled { opacity: .5; cursor: wait; }
 .report-query-result {
   margin-top: 13px;
   padding: 14px 14px 15px;

@@ -116,6 +116,11 @@
     return data.member || null;
   }
 
+  async function searchMembers(query) {
+    const data = await request("/member-search?q=" + encodeURIComponent(query));
+    return Array.isArray(data.members) ? data.members : [];
+  }
+
   async function updateProfile(displayName, bio) {
     const body = { displayName };
     if (typeof bio === "string") body.bio = bio;
@@ -194,6 +199,7 @@
     getReportStatus,
     getMyReports,
     getMember,
+    searchMembers,
     updateProfile,
     uploadAvatar,
     adminSearch,
