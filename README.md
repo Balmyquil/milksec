@@ -18,7 +18,7 @@ MilkSec 是一个围绕操作系统（OS）与编程语言（PL）的开放技�
 
 ### OS&PL 技术树
 
-首页用两棵树展示技术方向：OS 从 Linux、Windows 出发，继续深入 Debian、Ubuntu、Arch Linux、WBM、PE、NT、WMI 等；PL 从 C++、Python、Java、Rust、Go 等语言出发，走向**设计自己的 PL**。示例行可以横向滚动，内容超出时左右两端会渐隐。
+首页用两棵树展示技术方向：OS 从 Linux、Windows 出发，继续深入 Debian、Deepin、Ubuntu、Arch Linux、WBM、PE、NT、WMI 等；PL 从 C、C++、Python、Java、Rust、Go 等语言出发，继续深入编译器、解析器、解释器、运行时，最终走向**设计自己的 PL**。示例行可以横向滚动，内容超出时左右两端会渐隐。
 
 ![OS 与 PL 技术树](readme/preview-trees.png)
 

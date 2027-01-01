@@ -1554,8 +1554,8 @@ main { display: block; }
 }
 .tree-scroll::-webkit-scrollbar { display: none; }
 .tree-scroll.is-overflowing {
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 72px, #000 calc(100% - 72px), transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0, #000 72px, #000 calc(100% - 72px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 88px, #000 calc(100% - 88px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 88px, #000 calc(100% - 88px), transparent 100%);
 }
 .tree-scroll:focus-visible { outline: 1px dashed var(--green); outline-offset: 2px; }
 .tree-branches.tree-cols-many {
