@@ -42,6 +42,7 @@ const AVATAR_TYPES = {
 
 // Netlify 走 process.env；Cloudflare Pages Functions 通过 createApiHandler(env) 注入。
 let runtimeEnv = null;
+let memberSessionRpcUnavailable = false;
 
 const MESSAGES = {
   service: "服务暂时不可用，请稍后重试。",
@@ -330,11 +331,47 @@ async function deleteSessionByToken(token) {
   must(result, "delete session");
 }
 
+function sessionExpired(session, createdAtValue) {
+  const createdAt = Date.parse(createdAtValue || "");
+  const expiredByAge =
+    !Number.isFinite(createdAt) || Date.now() - createdAt >= SESSION_TTL_SECONDS * 1000;
+  return !session.expires_at || Date.parse(session.expires_at) <= Date.now() || expiredByAge;
+}
+
+async function deleteSessionByHash(hash) {
+  await rest(`sessions?token_hash=eq.${encodeURIComponent(hash)}`, {
+    method: "DELETE",
+    headers: { Prefer: "return=minimal" },
+  }).catch(() => {});
+}
+
 async function getSessionUser(request) {
   const token = parseCookies(request)[SESSION_COOKIE];
   if (!token || token.length > 200) return { user: null, token: null };
 
   const hash = hashToken(token);
+
+  // 新版一次查询：会话、账号、身份一次返回；SQL 未升级时自动回退到旧查询。
+  if (!memberSessionRpcUnavailable) {
+    const fast = await rpc("get_member_session", { p_token_hash: hash });
+    if (fast.ok) {
+      const rows = Array.isArray(fast.data) ? fast.data : [];
+      const row = rows[0];
+      if (!row) return { user: null, token };
+      if (sessionExpired(row, row.session_created_at)) {
+        await deleteSessionByHash(hash);
+        return { user: null, token };
+      }
+      return { user: userFromRow(row, row.role), token };
+    }
+    const code = fast.data && fast.data.code;
+    if (fast.status === 404 || fast.status === 400 || code === "PGRST202") {
+      memberSessionRpcUnavailable = true;
+    } else {
+      must(fast, "read member session");
+    }
+  }
+
   const sessionResult = await rest(
     `sessions?token_hash=eq.${encodeURIComponent(hash)}&select=user_id,created_at,expires_at&limit=1`
   );
@@ -342,31 +379,24 @@ async function getSessionUser(request) {
   const session = Array.isArray(sessions) ? sessions[0] : null;
   if (!session) return { user: null, token };
 
-  const createdAt = Date.parse(session.created_at || "");
-  const expiredByAge =
-    !Number.isFinite(createdAt) || Date.now() - createdAt >= SESSION_TTL_SECONDS * 1000;
-  if (!session.expires_at || Date.parse(session.expires_at) <= Date.now() || expiredByAge) {
-    await rest(`sessions?token_hash=eq.${encodeURIComponent(hash)}`, {
-      method: "DELETE",
-      headers: { Prefer: "return=minimal" },
-    }).catch(() => {});
+  if (sessionExpired(session, session.created_at)) {
+    await deleteSessionByHash(hash);
     return { user: null, token };
   }
 
-  const accountResult = await rest(
-    `accounts?id=eq.${encodeURIComponent(session.user_id)}&select=id,username,display_name,avatar_url,created_at,last_login_at&limit=1`
-  );
+  const [accountResult, role] = await Promise.all([
+    rest(
+      `accounts?id=eq.${encodeURIComponent(session.user_id)}&select=id,username,display_name,avatar_url,created_at,last_login_at&limit=1`
+    ),
+    loadRole(session.user_id),
+  ]);
   const accounts = must(accountResult, "read account");
   const account = Array.isArray(accounts) ? accounts[0] : null;
   if (!account) {
-    await rest(`sessions?token_hash=eq.${encodeURIComponent(hash)}`, {
-      method: "DELETE",
-      headers: { Prefer: "return=minimal" },
-    }).catch(() => {});
+    await deleteSessionByHash(hash);
     return { user: null, token };
   }
 
-  const role = await loadRole(account.id);
   return { user: userFromRow(account, role), token };
 }
 
@@ -421,8 +451,7 @@ async function register(request) {
     throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
   }
 
-  const token = await createSession(row.id);
-  const role = await loadRole(row.id);
+  const [token, role] = await Promise.all([createSession(row.id), loadRole(row.id)]);
   return json(
     { user: userFromRow(row, role) },
     201,
@@ -449,8 +478,7 @@ async function login(request) {
     throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
   }
 
-  const token = await createSession(row.id);
-  const role = await loadRole(row.id);
+  const [token, role] = await Promise.all([createSession(row.id), loadRole(row.id)]);
   return json(
     { user: userFromRow(row, role) },
     200,
