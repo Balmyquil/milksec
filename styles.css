@@ -1545,6 +1545,26 @@ main { display: block; }
 }
 .tree-branches.tree-cols-2::before { left: 25%; right: 25%; }
 .tree-branches.tree-cols-3::before { left: 16.666%; right: 16.666%; }
+.tree-scroll {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.tree-scroll::-webkit-scrollbar { display: none; }
+.tree-scroll.is-overflowing {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%);
+}
+.tree-scroll:focus-visible { outline: 1px dashed var(--green); outline-offset: 2px; }
+.tree-branches.tree-cols-many {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+}
+.tree-branches.tree-cols-many::before { left: 58px; right: 58px; }
+.tree-branches.tree-cols-many > .tree-branch { flex: 0 0 116px; }
 .tree-branch {
   position: relative;
   min-width: 0;
@@ -1582,6 +1602,13 @@ main { display: block; }
   padding-top: 14px;
 }
 .tree-children.tree-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tree-children.tree-cols-many {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+}
+.tree-children.tree-cols-many::before { left: 50px; right: 50px; }
+.tree-children.tree-cols-many > .tree-leaf { flex: 0 0 100px; }
 .tree-children::before {
   content: "";
   position: absolute;

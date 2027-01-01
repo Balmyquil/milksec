@@ -80,6 +80,16 @@
       });
   }
 
+  function updateTreeFades() {
+    document.querySelectorAll(".tree-scroll").forEach(function (node) {
+      node.classList.toggle("is-overflowing", node.scrollWidth > node.clientWidth + 1);
+    });
+  }
+
+  window.requestAnimationFrame(updateTreeFades);
+  window.addEventListener("resize", updateTreeFades, { passive: true });
+  window.addEventListener("load", updateTreeFades, { once: true });
+
   navLogout.addEventListener("click", handleLogout);
   window.addEventListener(
     "scroll",
