@@ -314,10 +314,11 @@
     el.queryResultStatus.textContent = label;
     el.queryStatusBadge.textContent = label;
     el.queryStatusBadge.className = "query-status status-" + status;
+    const hasHandler = status === 1 || status === 2 || status === 3;
     const finalized = status === 2 || status === 3;
-    el.queryHandlerRow.hidden = !finalized;
+    el.queryHandlerRow.hidden = !hasHandler;
     el.queryResultRow.hidden = !finalized;
-    el.queryResultHandler.textContent = finalized ? report.handler || "—" : "—";
+    el.queryResultHandler.textContent = hasHandler ? report.handler || "—" : "—";
     el.queryResultResult.textContent = finalized ? report.result || "—" : "—";
     el.queryResultCreated.textContent = formatDateTime(report.createdAt);
     el.queryResultDetails.textContent = report.details || "（无补充详情）";
@@ -406,11 +407,11 @@
         ["提交时间", formatDateTime(report.createdAt)],
         ["处理情况", statusLabel],
       ];
+      if (statusValue === 1 || statusValue === 2 || statusValue === 3) {
+        factItems.push(["处理人", report.handler || "—"]);
+      }
       if (statusValue === 2 || statusValue === 3) {
-        factItems.push(
-          ["处理人", report.handler || "—"],
-          ["处理详情", report.result || "—"]
-        );
+        factItems.push(["处理详情", report.result || "—"]);
       }
       factItems.forEach(function (item) {
         const row = makeNode("div");

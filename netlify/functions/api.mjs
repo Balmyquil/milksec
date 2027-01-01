@@ -286,6 +286,7 @@ function reportStatusFromRow(row) {
 
 function reportFromRow(row) {
   const status = reportStatusFromRow(row);
+  const hasHandler = status === 1 || status === 2 || status === 3;
   const finalized = status === 2 || status === 3;
   return {
     id: String(row.id),
@@ -293,7 +294,7 @@ function reportFromRow(row) {
     details: row.details ? String(row.details) : "",
     status,
     statusLabel: REPORT_STATUS_LABELS[status],
-    handler: finalized && row.handler ? String(row.handler) : "",
+    handler: hasHandler && row.handler ? String(row.handler) : "",
     result: finalized && row.result ? String(row.result) : "",
     createdAt: row.created_at || null,
   };
