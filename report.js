@@ -52,6 +52,10 @@
     queryResultId: document.getElementById("queryResultId"),
     queryResultReportedId: document.getElementById("queryResultReportedId"),
     queryResultStatus: document.getElementById("queryResultStatus"),
+    queryHandlerRow: document.getElementById("queryHandlerRow"),
+    queryResultHandler: document.getElementById("queryResultHandler"),
+    queryResultRow: document.getElementById("queryResultRow"),
+    queryResultResult: document.getElementById("queryResultResult"),
     queryResultCreated: document.getElementById("queryResultCreated"),
     queryResultDetails: document.getElementById("queryResultDetails"),
     reportTabMine: document.getElementById("reportTabMine"),
@@ -310,6 +314,11 @@
     el.queryResultStatus.textContent = label;
     el.queryStatusBadge.textContent = label;
     el.queryStatusBadge.className = "query-status status-" + status;
+    const finalized = status === 2 || status === 3;
+    el.queryHandlerRow.hidden = !finalized;
+    el.queryResultRow.hidden = !finalized;
+    el.queryResultHandler.textContent = finalized ? report.handler || "—" : "—";
+    el.queryResultResult.textContent = finalized ? report.result || "—" : "—";
     el.queryResultCreated.textContent = formatDateTime(report.createdAt);
     el.queryResultDetails.textContent = report.details || "（无补充详情）";
     el.reportQueryResult.hidden = false;
@@ -392,11 +401,18 @@
       );
 
       const facts = makeNode("dl", "report-mine-facts");
-      [
+      const factItems = [
         ["被举报人", report.reportedId || "—"],
         ["提交时间", formatDateTime(report.createdAt)],
         ["处理情况", statusLabel],
-      ].forEach(function (item) {
+      ];
+      if (statusValue === 2 || statusValue === 3) {
+        factItems.push(
+          ["处理人", report.handler || "—"],
+          ["处理结果", report.result || "—"]
+        );
+      }
+      factItems.forEach(function (item) {
         const row = makeNode("div");
         row.append(makeNode("dt", "", item[0]), makeNode("dd", "", item[1]));
         facts.appendChild(row);

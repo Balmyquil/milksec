@@ -286,12 +286,15 @@ function reportStatusFromRow(row) {
 
 function reportFromRow(row) {
   const status = reportStatusFromRow(row);
+  const finalized = status === 2 || status === 3;
   return {
     id: String(row.id),
     reportedId: row.reported_id == null ? "" : String(row.reported_id),
     details: row.details ? String(row.details) : "",
     status,
     statusLabel: REPORT_STATUS_LABELS[status],
+    handler: finalized && row.handler ? String(row.handler) : "",
+    result: finalized && row.result ? String(row.result) : "",
     createdAt: row.created_at || null,
   };
 }
@@ -605,7 +608,7 @@ async function reportStatus(request) {
   }
 
   const result = await rest(
-    `reports?id=eq.${encodeFilterValue(rawId)}&select=id,reported_id,details,status,created_at&limit=1`
+    `reports?id=eq.${encodeFilterValue(rawId)}&select=id,reported_id,details,status,handler,result,created_at&limit=1`
   );
   const rows = must(result, "read report status");
   const row = Array.isArray(rows) ? rows[0] : null;
@@ -622,7 +625,7 @@ async function myReports(request) {
   }
   const userId = requireUuid(user.id, "my reports");
   const result = await rest(
-    `reports?reporter_id=eq.${encodeFilterValue(userId)}&select=id,reported_id,details,status,created_at&order=created_at.desc&limit=50`
+    `reports?reporter_id=eq.${encodeFilterValue(userId)}&select=id,reported_id,details,status,handler,result,created_at&order=created_at.desc&limit=50`
   );
   const rows = must(result, "read my reports");
   const reports = (Array.isArray(rows) ? rows : []).map(reportFromRow);
