@@ -318,7 +318,9 @@
     const finalized = status === 2 || status === 3;
     el.queryHandlerRow.hidden = !hasHandler;
     el.queryResultRow.hidden = !finalized;
-    el.queryResultHandler.textContent = hasHandler ? report.handler || "—" : "—";
+    el.queryResultHandler.textContent = hasHandler
+      ? report.handler || "Dedicated Server"
+      : "—";
     el.queryResultResult.textContent = finalized
       ? report.result || "处理人未设置反馈"
       : "—";
@@ -410,7 +412,7 @@
         ["处理情况", statusLabel],
       ];
       if (statusValue === 1 || statusValue === 2 || statusValue === 3) {
-        factItems.push(["处理人", report.handler || "—"]);
+        factItems.push(["处理人", report.handler || "Dedicated Server"]);
       }
       if (statusValue === 2 || statusValue === 3) {
         factItems.push(["处理详情", report.result || "处理人未设置反馈"]);

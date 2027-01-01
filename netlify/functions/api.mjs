@@ -41,6 +41,7 @@ const REPORT_STATUS_LABELS = {
   2: "处理完毕",
   3: "驳回",
 };
+const DEFAULT_HANDLER = "Dedicated Server";
 const AVATAR_TYPES = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -294,7 +295,9 @@ function reportFromRow(row) {
     details: row.details ? String(row.details) : "",
     status,
     statusLabel: REPORT_STATUS_LABELS[status],
-    handler: hasHandler && row.handler ? String(row.handler) : "",
+    handler: hasHandler
+      ? (row.handler && String(row.handler).trim()) || DEFAULT_HANDLER
+      : "",
     result: finalized && row.result ? String(row.result) : "",
     createdAt: row.created_at || null,
   };
