@@ -119,7 +119,7 @@
     state.account = account;
     const label = displayLabel(account);
     el.consoleName.textContent = label;
-    el.consoleIdentityName.textContent = label;
+    if (el.consoleIdentityName) el.consoleIdentityName.textContent = label;
     applyAvatarVisual(el.avatarEditButton, label, account.avatarUrl);
     el.factRole.textContent = account.role || "游客";
     el.factUsername.textContent = account.username;
