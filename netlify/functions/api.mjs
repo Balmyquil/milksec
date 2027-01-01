@@ -32,6 +32,9 @@ const SESSION_TTL_SECONDS = 60 * 60 * 12;
 const MAX_BODY_BYTES = 16 * 1024;
 const AVATAR_BUCKET = "images";
 const MAX_AVATAR_BYTES = 4 * 1024 * 1024;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SESSION_HASH_RE = /^[0-9a-f]{64}$/;
+const RPC_NAME_RE = /^[a-z_][a-z0-9_]*$/;
 const AVATAR_TYPES = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -242,12 +245,33 @@ function must(result, label) {
 }
 
 function rpc(name, body) {
+  if (!RPC_NAME_RE.test(name)) {
+    console.error(`[MilkSec API] Invalid RPC name: ${name}`);
+    throw new ApiError(400, MESSAGES.badRequest, "BAD_REQUEST");
+  }
   return rest(`rpc/${name}`, { method: "POST", body });
 }
 
 /* -------------------------------------------------------------------------- */
 /* Domain helpers                                                             */
 /* -------------------------------------------------------------------------- */
+
+// 严格编码 PostgREST 过滤值，避免 &、=、括号等改变查询结构。
+function encodeFilterValue(value) {
+  return encodeURIComponent(String(value)).replace(
+    /[!'()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+}
+
+function requireUuid(value, label) {
+  const id = String(value || "");
+  if (!UUID_RE.test(id)) {
+    console.error(`[MilkSec API] Invalid UUID for ${label}`);
+    throw new ApiError(400, MESSAGES.badRequest, "BAD_REQUEST");
+  }
+  return id;
+}
 
 function roleFromRow(row) {
   const raw = row && typeof row.role === "string" ? row.role : "";
@@ -299,8 +323,9 @@ function imageSignatureMatches(bytes, contentType) {
 }
 
 async function loadRole(userId) {
+  const safeUserId = requireUuid(userId, "role lookup");
   const result = await rest(
-    `user_roles?user_id=eq.${encodeURIComponent(userId)}&select=role&limit=1`
+    `user_roles?user_id=eq.${encodeFilterValue(safeUserId)}&select=role&limit=1`
   );
   const rows = must(result, "read role");
   return roleFromRow(Array.isArray(rows) ? rows[0] : null);
@@ -325,7 +350,7 @@ async function createSession(userId) {
 async function deleteSessionByToken(token) {
   if (!token) return;
   const result = await rest(
-    `sessions?token_hash=eq.${encodeURIComponent(hashToken(token))}`,
+    `sessions?token_hash=eq.${encodeFilterValue(hashToken(token))}`,
     { method: "DELETE", headers: { Prefer: "return=minimal" } }
   );
   must(result, "delete session");
@@ -339,7 +364,8 @@ function sessionExpired(session, createdAtValue) {
 }
 
 async function deleteSessionByHash(hash) {
-  await rest(`sessions?token_hash=eq.${encodeURIComponent(hash)}`, {
+  if (!SESSION_HASH_RE.test(String(hash || ""))) return;
+  await rest(`sessions?token_hash=eq.${encodeFilterValue(hash)}`, {
     method: "DELETE",
     headers: { Prefer: "return=minimal" },
   }).catch(() => {});
@@ -350,6 +376,7 @@ async function getSessionUser(request) {
   if (!token || token.length > 200) return { user: null, token: null };
 
   const hash = hashToken(token);
+  if (!SESSION_HASH_RE.test(hash)) return { user: null, token };
 
   // 新版一次查询：会话、账号、身份一次返回；SQL 未升级时自动回退到旧查询。
   if (!memberSessionRpcUnavailable) {
@@ -373,7 +400,7 @@ async function getSessionUser(request) {
   }
 
   const sessionResult = await rest(
-    `sessions?token_hash=eq.${encodeURIComponent(hash)}&select=user_id,created_at,expires_at&limit=1`
+    `sessions?token_hash=eq.${encodeFilterValue(hash)}&select=user_id,created_at,expires_at&limit=1`
   );
   const sessions = must(sessionResult, "read session");
   const session = Array.isArray(sessions) ? sessions[0] : null;
@@ -384,11 +411,12 @@ async function getSessionUser(request) {
     return { user: null, token };
   }
 
+  const sessionUserId = requireUuid(session.user_id, "session user_id");
   const [accountResult, role] = await Promise.all([
     rest(
-      `accounts?id=eq.${encodeURIComponent(session.user_id)}&select=id,username,display_name,avatar_url,created_at,last_login_at&limit=1`
+      `accounts?id=eq.${encodeFilterValue(sessionUserId)}&select=id,username,display_name,avatar_url,created_at,last_login_at&limit=1`
     ),
-    loadRole(session.user_id),
+    loadRole(sessionUserId),
   ]);
   const accounts = must(accountResult, "read account");
   const account = Array.isArray(accounts) ? accounts[0] : null;
@@ -568,9 +596,10 @@ async function updateProfile(request) {
     throw new ApiError(400, "昵称不能超过 24 个字符。", "VALIDATION");
   }
   const displayName = cleaned.join("") || null;
+  const userId = requireUuid(user.id, "profile update");
 
   const result = await rest(
-    `accounts?id=eq.${encodeURIComponent(user.id)}&select=id,username,display_name,avatar_url,created_at,last_login_at`,
+    `accounts?id=eq.${encodeFilterValue(userId)}&select=id,username,display_name,avatar_url,created_at,last_login_at`,
     {
       method: "PATCH",
       headers: { Prefer: "return=representation" },
@@ -655,14 +684,15 @@ async function updateAvatar(request) {
   }
 
   const { url: baseUrl } = supabaseConfig();
-  const objectPath = `${user.id}/${Date.now().toString(36)}-${randomBytes(8).toString("hex")}.${extension}`;
+  const userId = requireUuid(user.id, "avatar update");
+  const objectPath = `${userId}/${Date.now().toString(36)}-${randomBytes(8).toString("hex")}.${extension}`;
   await uploadAvatarObject(objectPath, bytes, contentType);
   const publicUrl = avatarPublicUrl(baseUrl, objectPath);
 
   let result;
   try {
     result = await rest(
-      `accounts?id=eq.${encodeURIComponent(user.id)}&select=id,username,display_name,avatar_url,created_at,last_login_at`,
+      `accounts?id=eq.${encodeFilterValue(userId)}&select=id,username,display_name,avatar_url,created_at,last_login_at`,
       {
         method: "PATCH",
         headers: { Prefer: "return=representation" },
