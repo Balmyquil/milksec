@@ -1,0 +1,17 @@
+# 这些文件只参与部署 / 文档，不作为公开静态资源上传
+worker.js
+wrangler.toml
+netlify.toml
+netlify/
+functions/
+README.md
+supabase-setup.sql
+.env.example
+.gitignore
+.assetsignore
+.git/
+.netlify/
+.wrangler/
+node_modules/
+.dev.vars
+preview*.png

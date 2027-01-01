@@ -1,0 +1,93 @@
+(function () {
+  "use strict";
+
+  const topbar = document.getElementById("topbar");
+  const navGuest = document.getElementById("navGuest");
+  const navUser = document.getElementById("navUser");
+  const navUserChip = document.getElementById("navUserChip");
+  const navAvatar = document.getElementById("navAvatar");
+  const navUsername = document.getElementById("navUsername");
+  const navLogout = document.getElementById("navLogout");
+  let loggingOut = false;
+  let currentAccount = null;
+
+  function applyNavAvatar(label, avatarUrl) {
+    if (avatarUrl) {
+      navAvatar.classList.add("has-image");
+      navAvatar.style.backgroundImage = 'url("' + String(avatarUrl).replace(/["\\\n\r]/g, encodeURIComponent) + '")';
+      navAvatar.textContent = "";
+    } else {
+      navAvatar.classList.remove("has-image");
+      navAvatar.style.backgroundImage = "";
+      navAvatar.textContent = Array.from(label || "M")[0].toUpperCase();
+    }
+  }
+
+  function applyAccount(account) {
+    currentAccount = account || null;
+    const loggedIn = Boolean(account);
+    navGuest.hidden = loggedIn;
+    navUser.hidden = !loggedIn;
+    if (loggedIn) {
+      const label = (account.displayName || "").trim() || account.username;
+      navUsername.textContent = label;
+      applyNavAvatar(label, account.avatarUrl);
+      navUserChip.title = "修改昵称和头像：" + label;
+    } else {
+      navUsername.textContent = "";
+      applyNavAvatar("M", null);
+      navLogout.disabled = false;
+    }
+  }
+
+  if (window.ProfileUI) {
+    window.ProfileUI.init({
+      getAccount: function () {
+        return currentAccount;
+      },
+      onUpdated: function (account) {
+        applyAccount(account);
+      },
+    });
+  }
+
+  navUserChip.addEventListener("click", function () {
+    if (currentAccount && window.ProfileUI) window.ProfileUI.open();
+  });
+
+  function syncHeader() {
+    if (typeof AuthAPI === "undefined" || !AuthAPI.me) return;
+    AuthAPI.me()
+      .then(function (account) {
+        applyAccount(account);
+      })
+      .catch(function () {
+        applyAccount(null);
+      });
+  }
+
+  function handleLogout() {
+    if (loggingOut) return;
+    loggingOut = true;
+    navLogout.disabled = true;
+    Promise.resolve(AuthAPI.logout())
+      .then(function () {
+        window.location.reload();
+      })
+      .catch(function () {
+        loggingOut = false;
+        navLogout.disabled = false;
+      });
+  }
+
+  navLogout.addEventListener("click", handleLogout);
+  window.addEventListener(
+    "scroll",
+    function () {
+      topbar.classList.toggle("is-scrolled", window.scrollY > 8);
+    },
+    { passive: true }
+  );
+  topbar.classList.toggle("is-scrolled", window.scrollY > 8);
+  syncHeader();
+})();
