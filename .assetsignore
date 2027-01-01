@@ -6,6 +6,7 @@ netlify/
 functions/
 README.md
 DEPLOY.md
+readme/
 supabase-setup.sql
 .env.example
 .gitignore
