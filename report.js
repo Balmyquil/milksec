@@ -319,7 +319,7 @@
     el.queryHandlerRow.hidden = !hasHandler;
     el.queryResultRow.hidden = !finalized;
     el.queryResultHandler.textContent = hasHandler
-      ? report.handler || "Dedicated Server"
+      ? report.handler || "Server Console Forcely"
       : "—";
     el.queryResultResult.textContent = finalized
       ? report.result || "处理人未设置反馈"
@@ -412,7 +412,7 @@
         ["处理情况", statusLabel],
       ];
       if (statusValue === 1 || statusValue === 2 || statusValue === 3) {
-        factItems.push(["处理人", report.handler || "Dedicated Server"]);
+        factItems.push(["处理人", report.handler || "Server Console Forcely"]);
       }
       if (statusValue === 2 || statusValue === 3) {
         factItems.push(["处理详情", report.result || "处理人未设置反馈"]);

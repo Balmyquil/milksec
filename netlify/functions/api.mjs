@@ -41,7 +41,7 @@ const REPORT_STATUS_LABELS = {
   2: "处理完毕",
   3: "驳回",
 };
-const DEFAULT_HANDLER = "Dedicated Server";
+const DEFAULT_HANDLER = "Server Console Forcely";
 const AVATAR_TYPES = {
   "image/jpeg": "jpg",
   "image/png": "png",
