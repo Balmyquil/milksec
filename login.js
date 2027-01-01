@@ -34,6 +34,7 @@
     topbar: document.getElementById("topbar"),
     serviceBanner: document.getElementById("serviceBanner"),
     serviceBannerText: document.getElementById("serviceBannerText"),
+    loginEyebrowText: document.getElementById("loginEyebrowText"),
     authTabs: document.getElementById("authTabs"),
     tabs: Array.from(document.querySelectorAll(".auth-tab")),
     formTitle: document.getElementById("formTitle"),
@@ -68,6 +69,7 @@
   const state = {
     mode: "login",
     loading: false,
+    offline: false,
   };
 
   function charLength(value) {
@@ -122,6 +124,33 @@
     return error.code === "NETWORK" || error.code === "SERVICE_UNAVAILABLE" || error.code === "INTERNAL";
   }
 
+  function updateStatusTexts(isOffline) {
+    if (el.loginEyebrowText) {
+      el.loginEyebrowText.textContent = isOffline
+        ? "SYSTEM OFFLINE · 终端未连接"
+        : "ACCESS_CHANNEL · 成员认证";
+    }
+    document.querySelectorAll(".term-state").forEach(function (node) {
+      node.textContent = isOffline ? "OFFLINE" : "ONLINE";
+    });
+  }
+
+  function setOfflineMode(message) {
+    state.offline = true;
+    document.body.classList.add("is-offline");
+    updateStatusTexts(true);
+    setLoading(state.loading);
+    markServiceIssue(message || "服务离线，终端未连接。");
+  }
+
+  function setOnlineMode() {
+    state.offline = false;
+    document.body.classList.remove("is-offline");
+    updateStatusTexts(false);
+    setLoading(state.loading);
+    markServiceOnline();
+  }
+
   function resetPasswordVisibility() {
     el.password.type = "password";
     el.passwordToggle.setAttribute("aria-pressed", "false");
@@ -135,7 +164,9 @@
   }
 
   function updateSubmitLabel() {
-    if (state.loading) {
+    if (state.offline) {
+      el.submitLabel.textContent = "终端未连接";
+    } else if (state.loading) {
       el.submitLabel.textContent = state.mode === "register" ? "正在创建账号…" : "正在登录…";
     } else {
       el.submitLabel.textContent = MODE_COPY[state.mode].submit;
@@ -171,7 +202,7 @@
   }
 
   function switchMode(mode, options) {
-    if (state.loading) return;
+    if (state.loading || state.offline) return;
     const settings = options || {};
     const nextMode = mode === "register" ? "register" : "login";
     if (nextMode === state.mode) {
@@ -228,22 +259,23 @@
 
   function setLoading(isLoading) {
     state.loading = Boolean(isLoading);
-    el.submitButton.disabled = state.loading;
+    const disabled = state.loading || state.offline;
+    el.submitButton.disabled = disabled;
     el.submitButton.classList.toggle("is-loading", state.loading);
-    el.username.disabled = state.loading;
-    el.password.disabled = state.loading;
-    el.confirmPassword.disabled = state.loading;
-    el.passwordToggle.disabled = state.loading;
-    el.switchButton.disabled = state.loading;
+    el.username.disabled = disabled;
+    el.password.disabled = disabled;
+    el.confirmPassword.disabled = disabled;
+    el.passwordToggle.disabled = disabled;
+    el.switchButton.disabled = disabled;
     el.tabs.forEach(function (tab) {
-      tab.disabled = state.loading;
+      tab.disabled = disabled;
     });
     updateSubmitLabel();
   }
 
   function handleSubmit(event) {
     event.preventDefault();
-    if (state.loading) return;
+    if (state.loading || state.offline) return;
 
     const result = validateForm();
     if (!result.valid) {
@@ -264,9 +296,12 @@
       .catch(function (error) {
         setLoading(false);
         const message = error && error.message ? error.message : "出了点意外，请稍后再试。";
-        if (isConnectionError(error)) markServiceIssue(message);
-        else markServiceOnline();
-        showFormAlert(message);
+        if (isConnectionError(error)) {
+          setOfflineMode("服务离线，终端未连接。");
+        } else {
+          markServiceOnline();
+          showFormAlert(message);
+        }
         if (error && error.code === "INVALID_CREDENTIALS") {
           el.password.focus();
           el.password.select();
@@ -332,15 +367,14 @@
   function checkSession() {
     Promise.resolve(AuthAPI.me())
       .then(function (account) {
+        setOnlineMode();
         if (account) {
           window.location.replace(targetUrl);
           return;
         }
-        markServiceOnline();
       })
       .catch(function (error) {
-        const message = error && error.message ? error.message : "服务暂时不可用，请稍后重试。";
-        markServiceIssue(message);
+        setOfflineMode("服务离线，终端未连接。");
       });
   }
 

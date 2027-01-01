@@ -10,6 +10,7 @@
   const navLogout = document.getElementById("navLogout");
   let loggingOut = false;
   let currentAccount = null;
+  let offline = false;
   window.MILKSEC_SITE_ACCOUNT = null;
 
   function applyNavAvatar(label, avatarUrl) {
@@ -67,11 +68,44 @@
     if (typeof AuthAPI === "undefined" || !AuthAPI.me) return;
     AuthAPI.me()
       .then(function (account) {
+        leaveOfflineMode();
         applyAccount(account);
       })
       .catch(function () {
+        enterOfflineMode();
         applyAccount(null);
       });
+  }
+
+  function updateStatusTexts(isOffline) {
+    const eyebrow = document.getElementById("eyebrowText");
+    if (eyebrow) {
+      eyebrow.textContent = isOffline
+        ? "SYSTEM OFFLINE · 终端未连接"
+        : "SYSTEM ONLINE · 成员终端在线";
+    }
+    document.querySelectorAll(".term-state").forEach(function (node) {
+      node.textContent = isOffline ? "OFFLINE" : "ONLINE";
+    });
+    const terminalStatus = document.getElementById("heroTerminalStatus");
+    if (terminalStatus) {
+      terminalStatus.textContent = isOffline
+        ? "OFFLINE · 终端未连接"
+        : "OPEN FOR CURIOUS MINDS";
+    }
+  }
+
+  function enterOfflineMode() {
+    offline = true;
+    document.body.classList.add("is-offline");
+    updateStatusTexts(true);
+  }
+
+  function leaveOfflineMode() {
+    if (!offline) return;
+    offline = false;
+    document.body.classList.remove("is-offline");
+    updateStatusTexts(false);
   }
 
   function handleLogout() {

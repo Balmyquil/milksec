@@ -3092,3 +3092,86 @@ body.login-page { display: flex; flex-direction: column; min-height: 100vh; }
   }
   .ticker-track { animation: none; }
 }
+
+/* ---------- 后端失联：红色离线主题 ---------- */
+body.is-offline {
+  --bg: #1a0508;
+  --bg-deep: #0d0204;
+  --bg-soft: #24080c;
+  --panel: #25090d;
+  --panel-deep: #130306;
+  --ink: #ffe8eb;
+  --muted: #e0a2a9;
+  --faint: #b97982;
+  --green: #ff6b7d;
+  --green-bright: #ffd0d6;
+  --cyan: #ff9aa8;
+  --amber: #ff9d6b;
+  --rose: #ff4d64;
+  --violet: #ff8aa0;
+  --line: rgba(255, 107, 125, .22);
+  --line-strong: rgba(255, 107, 125, .48);
+  --line-soft: rgba(255, 107, 125, .1);
+  background: #0d0204;
+}
+body.is-offline .scene {
+  background:
+    radial-gradient(900px 620px at 88% -8%, rgba(255, 50, 80, .2), transparent 62%),
+    radial-gradient(760px 560px at -6% 18%, rgba(255, 107, 125, .12), transparent 64%),
+    radial-gradient(640px 520px at 68% 90%, rgba(255, 77, 100, .08), transparent 66%),
+    linear-gradient(180deg, #1b0508 0%, #0e0204 46%, #060103 100%);
+}
+body.is-offline .data-rain { color: rgba(255, 107, 125, .1); }
+body.is-offline .data-rain-b { color: rgba(255, 77, 100, .09); }
+body.is-offline .topbar.is-scrolled { background: rgba(16, 3, 6, .88); }
+body.is-offline .hero,
+body.is-offline .auth-card,
+body.is-offline .hero-terminal,
+body.is-offline .tech-tree,
+body.is-offline .pillar,
+body.is-offline .console-card,
+body.is-offline .member-card,
+body.is-offline .report-page-card {
+  border-color: rgba(255, 107, 125, .35);
+  background: linear-gradient(160deg, rgba(42, 8, 14, .94), rgba(12, 2, 4, .96));
+}
+body.is-offline .headline-accent {
+  background: linear-gradient(100deg, #ffe0e5 0%, #ff7a8d 42%, #ff3d5a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 8px 24px rgba(255, 107, 125, .16));
+}
+body.is-offline .headline-dot {
+  color: var(--green);
+  text-shadow: 0 0 22px rgba(255, 107, 125, .55);
+}
+body.is-offline .btn-primary {
+  background: linear-gradient(100deg, #ffd8dd 0%, #ff7588 45%, #ff2d4a 100%);
+  color: #1a0407;
+  box-shadow: 0 0 28px rgba(255, 107, 125, .16);
+}
+body.is-offline .btn-outline {
+  border-color: rgba(255, 107, 125, .45);
+  background: rgba(255, 107, 125, .05);
+  color: #ff9aa8;
+}
+body.is-offline .btn-outline:hover { border-color: #ff6b7d; background: rgba(255, 107, 125, .11); }
+body.is-offline .auth-tabs::before {
+  background: linear-gradient(100deg, #ffd8dd, #ff6b7d 45%, #ff2d4a);
+  box-shadow: 0 0 22px rgba(255, 107, 125, .18);
+}
+body.is-offline .auth-tab[aria-selected="true"] { color: #1a0407; }
+body.is-offline .brand-mark,
+body.is-offline .hero-emblem { background: linear-gradient(135deg, rgba(255, 107, 125, .22), rgba(255, 77, 100, .06)); }
+body.is-offline .term-bar { background: rgba(28, 5, 9, .92); border-color: rgba(255, 107, 125, .28); }
+body.is-offline .term-dots span { background: #ff6b7d; }
+body.is-offline .eyebrow,
+body.is-offline .hero-terminal-foot { border-color: rgba(255, 107, 125, .28); background: rgba(30, 5, 9, .72); }
+body.is-offline .protocol,
+body.is-offline .ticker { border-color: rgba(255, 107, 125, .25); background: rgba(24, 4, 8, .72); }
+body.is-offline .op-card,
+body.is-offline .login-notice { border-color: rgba(255, 107, 125, .3); background: rgba(26, 5, 9, .82); }
+body.is-offline .login-page .footer { color: var(--faint); }
+body.is-offline .btn[disabled] { cursor: not-allowed; opacity: .7; }
