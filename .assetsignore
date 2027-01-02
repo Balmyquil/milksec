@@ -10,6 +10,9 @@ supabase-certifications.sql
 supabase-report-rejections.sql
 supabase-grants.sql
 supabase-user-roles-username.sql
+supabase-avatar-webp.sql
+package.json
+package-lock.json
 .env.example
 .gitignore
 .assetsignore

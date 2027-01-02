@@ -26,6 +26,7 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
+import { compressAvatarImage } from "./avatar-image.mjs";
 
 const SESSION_COOKIE = "milksec_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 12;
@@ -2174,8 +2175,7 @@ async function updateAvatar(request) {
     .split(";")[0]
     .trim()
     .toLowerCase();
-  const extension = AVATAR_TYPES[contentType];
-  if (!extension) {
+  if (!AVATAR_TYPES[contentType]) {
     throw new ApiError(415, "只支持 JPG、PNG、WebP、GIF 或 AVIF 图片。", "UNSUPPORTED_MEDIA_TYPE");
   }
 
@@ -2184,10 +2184,21 @@ async function updateAvatar(request) {
     throw new ApiError(415, "图片内容与格式不匹配，请换一张图片。", "UNSUPPORTED_MEDIA_TYPE");
   }
 
+  let compressed;
+  try {
+    compressed = await compressAvatarImage(bytes, contentType);
+  } catch (error) {
+    console.error(
+      "[MilkSec API] Avatar compression failed:",
+      error && error.message ? error.message : error
+    );
+    throw new ApiError(400, "图片无法处理，请换一张图片后重试。", "IMAGE_PROCESSING_FAILED");
+  }
+
   const { url: baseUrl } = supabaseConfig();
   const userId = requireUuid(user.id, "avatar update");
-  const objectPath = `${userId}/${Date.now().toString(36)}-${randomBytes(8).toString("hex")}.${extension}`;
-  await uploadAvatarObject(objectPath, bytes, contentType);
+  const objectPath = `${userId}/${Date.now().toString(36)}-${randomBytes(8).toString("hex")}.${compressed.extension}`;
+  await uploadAvatarObject(objectPath, compressed.bytes, compressed.contentType);
   const publicUrl = avatarPublicUrl(baseUrl, objectPath);
 
   let result;

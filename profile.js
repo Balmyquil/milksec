@@ -21,7 +21,7 @@
     '      <div class="profile-avatar-actions">',
     '        <button type="button" class="btn btn-outline profile-pick-btn" id="avatarPickButton">选择图片</button>',
     '        <input class="profile-file-input" id="avatarInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" tabindex="-1" aria-hidden="true">',
-    '        <p class="profile-hint">支持 JPG、PNG、WebP、GIF、AVIF，最大 4MB。</p>',
+    '        <p class="profile-hint">支持 JPG、PNG、WebP、GIF、AVIF，最大 4MB；上传后自动压缩为 256×256 WebP。</p>',
     '        <p class="profile-file-name" id="avatarFileName"></p>',
     '      </div>',
     '    </div>',
