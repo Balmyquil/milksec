@@ -9,6 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="styles.css">
   <script src="api.js" defer></script>
+  <script src="user-chip.js" defer></script>
   <script src="profile.js" defer></script>
   <script src="site.js" defer></script>
 </head>
@@ -46,10 +47,10 @@
         </div>
         <div class="nav-user" id="navUser" hidden>
           <a class="nav-link nav-console-link" href="index.html">主界面</a>
-          <button type="button" class="nav-user-chip" id="navUserChip" title="修改昵称和头像">
-            <span class="nav-avatar" id="navAvatar" aria-hidden="true">M</span>
-            <span class="nav-username" id="navUsername"></span>
-          </button>
+          <a class="nav-user-chip" data-user-chip href="index.html" title="查看我的主页">
+            <span class="nav-avatar" data-user-avatar aria-hidden="true">M</span>
+            <span class="nav-username" data-user-name></span>
+          </a>
           <button type="button" class="nav-link nav-logout" id="navLogout">退出</button>
         </div>
       </nav>

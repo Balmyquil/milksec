@@ -8,8 +8,6 @@
     topbar: document.getElementById("topbar"),
     navGuest: document.getElementById("navGuest"),
     navUser: document.getElementById("navUser"),
-    navAvatar: document.getElementById("navAvatar"),
-    navUsername: document.getElementById("navUsername"),
     navLogout: document.getElementById("navLogout"),
     serviceBanner: document.getElementById("serviceBanner"),
     serviceBannerText: document.getElementById("serviceBannerText"),
@@ -179,28 +177,7 @@
     el.navGuest.hidden = Boolean(account);
     el.navUser.hidden = !account;
     el.navLogout.disabled = false;
-    if (account) {
-      const label = (account.displayName || "").trim() || account.username;
-      el.navUsername.textContent = label;
-      applyNavAvatar(label, account.avatarUrl);
-      const chip = el.navUsername.closest(".nav-user-chip");
-      if (chip) chip.title = "进入成员主界面：" + label;
-    } else {
-      el.navUsername.textContent = "";
-      applyNavAvatar("M", null);
-    }
-  }
-
-  function applyNavAvatar(label, avatarUrl) {
-    if (avatarUrl) {
-      el.navAvatar.classList.add("has-image");
-      el.navAvatar.style.backgroundImage = 'url("' + String(avatarUrl).replace(/["\\\n\r]/g, encodeURIComponent) + '")';
-      el.navAvatar.textContent = "";
-    } else {
-      el.navAvatar.classList.remove("has-image");
-      el.navAvatar.style.backgroundImage = "";
-      el.navAvatar.textContent = Array.from(label || "M")[0].toUpperCase();
-    }
+    if (window.MilkSecUserChip) window.MilkSecUserChip.render(account || null);
   }
 
   /* ---------- 表单错误 ---------- */

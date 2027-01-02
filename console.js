@@ -4,9 +4,6 @@
   const el = {
     topbar: document.getElementById("topbar"),
     navUser: document.getElementById("navUser"),
-    navAvatar: document.getElementById("navAvatar"),
-    navUserChip: document.getElementById("navUserChip"),
-    navUsername: document.getElementById("navUsername"),
     navLogout: document.getElementById("navLogout"),
     memberSearch: document.getElementById("memberSearch"),
     memberSearchInput: document.getElementById("memberSearchInput"),
@@ -139,16 +136,7 @@
   function setHeader(account) {
     el.navUser.hidden = !account;
     el.navLogout.disabled = false;
-    if (account) {
-      const label = displayLabel(account);
-      el.navUsername.textContent = label;
-      applyAvatarVisual(el.navAvatar, label, account.avatarUrl);
-      const chip = el.navUsername.closest(".nav-user-chip");
-      if (chip) chip.title = "修改昵称和头像：" + label;
-    } else {
-      el.navUsername.textContent = "";
-      applyAvatarVisual(el.navAvatar, "M", null);
-    }
+    if (window.MilkSecUserChip) window.MilkSecUserChip.render(account || null);
   }
 
   function applyAccount(account) {
@@ -179,10 +167,6 @@
     el.avatarEditButton.setAttribute("href", profileHref);
     el.avatarEditButton.title = "查看我的主页";
     el.avatarEditButton.setAttribute("aria-label", "查看我的主页");
-    if (el.navUserChip) {
-      el.navUserChip.setAttribute("href", profileHref);
-      el.navUserChip.title = "查看我的主页：" + label;
-    }
     el.factRole.textContent = account.role || "游客";
     el.factUsername.textContent = account.username;
     el.factId.textContent = account.id ? "#" + account.id.slice(0, 8) + "…" : "—";
