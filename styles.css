@@ -3509,10 +3509,12 @@ body.login-page { display: flex; flex-direction: column; min-height: 100vh; }
 .api-key-actions { margin-top: 12px; }
 .api-key-claim {
   width: auto;
-  height: 38px;
+  height: auto;
+  min-height: 38px;
   margin: 0;
-  padding: 0 18px;
+  padding: 8px 18px;
   font-size: .72rem;
+  line-height: 1.5;
 }
 
 @media (max-width: 900px) {

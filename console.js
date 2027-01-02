@@ -643,7 +643,9 @@
     const info = document.createElement("div");
     info.className = "api-key-group-info";
     const name = document.createElement("strong");
-    name.textContent = group.label || String(group.type || "").toUpperCase();
+    const type = String(group.type || "").toLowerCase();
+    const typeName = type === "ds1" ? "DeepSeek 密钥" : type === "s1" ? "OpenAI 密钥" : String(group.type || "").toUpperCase();
+    name.textContent = typeName + " · " + (group.label || type.toUpperCase());
     const quota = document.createElement("span");
     quota.className = "api-key-quota";
     const keys = Array.isArray(group.keys) ? group.keys : [];
@@ -676,7 +678,7 @@
     } else {
       const empty = document.createElement("p");
       empty.className = "api-key-empty";
-      empty.textContent = "尚未申请。点击“获取”后才会在这里显示密钥。";
+      empty.textContent = "尚未申请。点击对应“申请”按钮后才会在这里显示密钥。";
       section.appendChild(empty);
     }
 
@@ -688,7 +690,11 @@
       claim.type = "button";
       claim.className = "btn btn-primary api-key-claim";
       claim.setAttribute("data-api-claim", group.type || "");
-      claim.textContent = keys.length ? "获取剩余 " + remaining + " 个" : "获取";
+      claim.textContent = type === "ds1"
+        ? "申请DeepSeek秘钥"
+        : type === "s1"
+          ? "申请OpenAI秘钥（自备魔法上网）"
+          : (keys.length ? "申请剩余 " + remaining + " 个" : "申请");
       actions.appendChild(claim);
       section.appendChild(actions);
     }
