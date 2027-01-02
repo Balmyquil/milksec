@@ -52,6 +52,8 @@ MilkSec 是一个围绕操作系统（OS）与编程语言（PL）的开放技�
 - **成员主页**：注册时分配递增 UID，访问 `/UID` 可查看公开主页；本人可编辑昵称、头像和个人简介；
 - **服务端会话**：登录状态保存在 HttpOnly Cookie 中，12 小时后过期；
 - **登录状态缓存**：浏览器本地缓存最近一次账号信息 12 小时，刷新或重新打开时先按缓存渲染已登录界面，再请求 `/api/me` 确认；确认失效后会清除缓存并跳转登录页；
+- **FinOS 登录回跳**：登录页的 `next` 仅允许站内 `index.html` / `report.html` / `introduce.html`，以及 FinOS 的两个生产源站根路径；登录或注册成功后会在回跳地址后追加 `milksec_uid`，供 FinOS 读取公开头像昵称；
+- **FinOS 公开资料 CORS**：仅 `GET`/`HEAD`/`OPTIONS /api/member` 对 `https://finos.milksec.top` 与 `https://finos.t03123043372.workers.dev` 精确回显 CORS 头；仅允许只读方法与预检，不开放跨站凭据，其他方法和接口不加 CORS；
 - **成员身份**：身份保存在 `user_roles` 中，权限等级为 0 游客、1 成员、2 helper 帮助员、3 admin 管理员、4 Hadmin 高管、5 Madmin 主管；新成员默认是 0 级游客；
 - **账号转正**：游客可在主界面输入 CDK 转为成员，兑换成功后该 CDK 会从数据库删除；
 - **CDK 生成**：3 级及以上身份可在主界面新建 CDK；

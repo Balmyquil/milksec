@@ -119,6 +119,23 @@ function requestOrigin(request) {
   return new URL(request.url).origin;
 }
 
+const FINOS_PUBLIC_ORIGINS = [
+  "https://finos.milksec.top",
+  "https://finos.t03123043372.workers.dev",
+];
+
+function publicCorsHeaders(request) {
+  const origin = request.headers.get("origin");
+  if (!origin || !FINOS_PUBLIC_ORIGINS.includes(origin)) return {};
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+    "Access-Control-Allow-Headers": "Accept",
+    "Access-Control-Max-Age": "600",
+    Vary: "Origin",
+  };
+}
+
 function assertSameOrigin(request) {
   const origin = request.headers.get("origin");
   if (!origin) return;
@@ -815,7 +832,7 @@ async function memberProfile(request) {
     throw new ApiError(404, "没有找到这个成员主页。", "MEMBER_NOT_FOUND");
   }
   const role = await loadRole(row.id);
-  return json({ member: memberFromRow(row, role) }, 200);
+  return json({ member: memberFromRow(row, role) }, 200, publicCorsHeaders(request));
 }
 
 function publicMemberOptionFromRow(row) {
@@ -1364,11 +1381,19 @@ async function updateAvatar(request) {
 /* -------------------------------------------------------------------------- */
 
 async function handleRequest(request) {
+  let corsHeaders = {};
   try {
     const url = new URL(request.url);
     const routeMatch = url.pathname.match(/\/(?:api|\.netlify\/functions\/api)\/([^/]+)\/?$/);
     const route = routeMatch ? routeMatch[1] : "";
     const method = request.method.toUpperCase();
+
+    if (route === "member" && (method === "GET" || method === "HEAD" || method === "OPTIONS")) {
+      corsHeaders = publicCorsHeaders(request);
+      if (method === "OPTIONS") {
+        return new Response(null, { status: 204, headers: corsHeaders });
+      }
+    }
 
     if (method !== "GET" && method !== "HEAD") assertSameOrigin(request);
 
@@ -1479,10 +1504,10 @@ async function handleRequest(request) {
       if (error.status >= 500) {
         console.error(`[MilkSec API] ${error.code}: ${error.message}`);
       }
-      return json({ error: error.message, code: error.code }, error.status);
+      return json({ error: error.message, code: error.code }, error.status, corsHeaders);
     }
     console.error("[MilkSec API] Unhandled error:", error && error.stack ? error.stack : error);
-    return json({ error: MESSAGES.internal, code: "INTERNAL" }, 500);
+    return json({ error: MESSAGES.internal, code: "INTERNAL" }, 500, corsHeaders);
   }
 }
 

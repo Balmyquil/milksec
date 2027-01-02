@@ -5,7 +5,35 @@
   const USERNAME_MAX = 24;
   const PASSWORD_MIN = 6;
   const PASSWORD_MAX = 64;
-  const ALLOWED_NEXT = ["index.html", "report.html", "introduce.html"];
+  const INTERNAL_NEXT = ["index.html", "report.html", "introduce.html"];
+  const FINOS_RETURN_ORIGINS = [
+    "https://finos.milksec.top",
+    "https://finos.t03123043372.workers.dev",
+  ];
+
+  function resolveReturnTarget(rawNext) {
+    if (INTERNAL_NEXT.includes(rawNext)) {
+      return { kind: "internal", href: rawNext };
+    }
+    if (!rawNext) return { kind: "internal", href: "index.html" };
+
+    let parsed;
+    try {
+      parsed = new URL(rawNext);
+    } catch (_) {
+      return { kind: "internal", href: "index.html" };
+    }
+    if (
+      parsed.protocol === "https:" &&
+      !parsed.username &&
+      !parsed.password &&
+      FINOS_RETURN_ORIGINS.includes(parsed.origin) &&
+      (parsed.pathname === "/" || parsed.pathname === "/index.html")
+    ) {
+      return { kind: "finos", href: parsed.origin + "/index.html" };
+    }
+    return { kind: "internal", href: "index.html" };
+  }
 
   const MODE_COPY = {
     login: {
@@ -27,8 +55,16 @@
   };
 
   const params = new URLSearchParams(window.location.search);
-  const nextParam = params.get("next");
-  const targetUrl = ALLOWED_NEXT.includes(nextParam) ? nextParam : "index.html";
+  const returnTarget = resolveReturnTarget(params.get("next"));
+
+  function destinationFor(account) {
+    if (returnTarget.kind !== "finos") return returnTarget.href;
+    const uid = account && account.uid != null ? String(account.uid).trim() : "";
+    if (!/^[1-9][0-9]{0,18}$/.test(uid)) return returnTarget.href;
+    const url = new URL(returnTarget.href);
+    url.searchParams.set("milksec_uid", uid);
+    return url.toString();
+  }
 
   const el = {
     topbar: document.getElementById("topbar"),
@@ -290,8 +326,8 @@
 
     setLoading(true);
     Promise.resolve(action)
-      .then(function () {
-        window.location.replace(targetUrl);
+      .then(function (account) {
+        window.location.replace(destinationFor(account));
       })
       .catch(function (error) {
         setLoading(false);
@@ -369,7 +405,7 @@
       .then(function (account) {
         setOnlineMode();
         if (account) {
-          window.location.replace(targetUrl);
+          window.location.replace(destinationFor(account));
           return;
         }
       })
