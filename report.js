@@ -73,6 +73,9 @@
     reportMineEmpty: document.getElementById("reportMineEmpty"),
     reportTabAdmin: document.getElementById("reportTabAdmin"),
     reportAdminView: document.getElementById("reportAdminView"),
+    adminReportTabs: document.getElementById("adminReportTabs"),
+    adminReportNewCount: document.getElementById("adminReportNewCount"),
+    adminReportProcessingCount: document.getElementById("adminReportProcessingCount"),
     adminReportCount: document.getElementById("adminReportCount"),
     adminReportRefresh: document.getElementById("adminReportRefresh"),
     adminReportAlert: document.getElementById("adminReportAlert"),
@@ -91,6 +94,7 @@
     adminLoading: false,
     adminActionBusy: false,
     adminReports: [],
+    adminReportTab: "new",
     searchSeq: 0,
     searchTimer: null,
     selectedMember: null,
@@ -807,29 +811,64 @@
     return card;
   }
 
+  function updateAdminReportTabs() {
+    if (!el.adminReportTabs) return;
+    el.adminReportTabs.querySelectorAll("[data-admin-report-tab]").forEach(function (button) {
+      const active = button.getAttribute("data-admin-report-tab") === state.adminReportTab;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-selected", active ? "true" : "false");
+    });
+  }
+
+  function setAdminReportTab(tab) {
+    state.adminReportTab = tab === "processing" ? "processing" : "new";
+    updateAdminReportTabs();
+    if (!state.adminLoading) renderAdminReports(state.adminReports);
+  }
+
   function renderAdminReports(reports) {
     const list = Array.isArray(reports) ? reports : [];
     state.adminReports = list;
+    updateAdminReportTabs();
+    const pending = list.filter(function (report) {
+      return reportStatusValue(report) === 0;
+    }).length;
+    const processing = list.filter(function (report) {
+      return reportStatusValue(report) === 1;
+    }).length;
+    if (el.adminReportNewCount) el.adminReportNewCount.textContent = String(pending);
+    if (el.adminReportProcessingCount) {
+      el.adminReportProcessingCount.textContent = String(processing);
+    }
+    const activeIsNew = state.adminReportTab === "new";
+    const filtered = list.filter(function (report) {
+      return activeIsNew
+        ? reportStatusValue(report) === 0
+        : reportStatusValue(report) === 1;
+    });
     el.adminReportList.replaceChildren();
-    if (!list.length) {
-      el.adminReportCount.textContent = "暂无需要处理的举报";
+    if (!filtered.length) {
+      el.adminReportCount.textContent = activeIsNew
+        ? "新的受理 0 条"
+        : "处理中 0 条";
+      el.adminReportEmpty.textContent = activeIsNew
+        ? "当前没有新的可受理举报。"
+        : "当前没有处理中的举报。";
       el.adminReportEmpty.hidden = false;
       el.adminReportList.hidden = true;
       return;
     }
-    const pending = list.filter(function (report) {
-      return reportStatusValue(report) === 0;
-    }).length;
-    const processing = list.length - pending;
-    el.adminReportCount.textContent = "待受理 " + pending + " 条 · 处理中 " + processing + " 条";
-    list.forEach(function (report) {
+    el.adminReportCount.textContent = activeIsNew
+      ? "新的受理 " + filtered.length + " 条"
+      : "处理中 " + filtered.length + " 条";
+    filtered.forEach(function (report) {
       el.adminReportList.appendChild(createAdminReportCard(report));
     });
     el.adminReportEmpty.hidden = true;
     el.adminReportList.hidden = false;
   }
 
-  function loadAdminReports() {
+  function loadAdminReports(preserveAlert) {
     if (!isAdminAccount(state.account) || state.adminLoading) return;
     if (typeof AuthAPI === "undefined" || typeof AuthAPI.adminPendingReports !== "function") {
       showAdminReportAlert("举报受理功能还没有加载好，请刷新页面后再试。");
@@ -840,7 +879,7 @@
     el.adminReportCount.textContent = "正在读取…";
     el.adminReportEmpty.hidden = true;
     el.adminReportList.hidden = true;
-    clearAdminReportAlert();
+    if (preserveAlert !== true) clearAdminReportAlert();
     Promise.resolve(AuthAPI.adminPendingReports())
       .then(function (reports) {
         state.adminLoading = false;
@@ -885,13 +924,18 @@
           });
           setAdminActionBusy(false);
           renderAdminReports(list);
-          showToast("举报已受理。", "success");
+          showToast("举报已受理，可在“处理中”查看。", "success");
         })
         .catch(function (error) {
           setAdminActionBusy(false);
           if (error && error.code === "UNAUTHENTICATED") {
             markServiceOnline();
             showLoggedOut();
+            return;
+          }
+          if (error && error.code === "REPORT_STATE") {
+            showAdminReportAlert("这条举报已被其他管理员受理，或状态已经变化，列表已刷新。");
+            loadAdminReports(true);
             return;
           }
           const message = error && error.message ? error.message : "受理失败，请稍后再试。";
@@ -930,6 +974,11 @@
         if (error && error.code === "UNAUTHENTICATED") {
           markServiceOnline();
           showLoggedOut();
+          return;
+        }
+        if (error && error.code === "REPORT_STATE") {
+          showAdminReportAlert("这条举报的状态已经变化，列表已刷新。");
+          loadAdminReports(true);
           return;
         }
         const message = error && error.message ? error.message : "处理失败，请稍后再试。";
@@ -1099,6 +1148,13 @@
     });
     el.adminReportRefresh.addEventListener("click", loadAdminReports);
     el.adminReportList.addEventListener("click", handleAdminReportClick);
+    if (el.adminReportTabs) {
+      el.adminReportTabs.addEventListener("click", function (event) {
+        const button = event.target.closest("[data-admin-report-tab]");
+        if (!button) return;
+        setAdminReportTab(button.getAttribute("data-admin-report-tab"));
+      });
+    }
 
     el.reportedSearch.addEventListener("input", handleReportedSearchInput);
     el.reportedSearch.addEventListener("keydown", handleReportedSearchKeydown);

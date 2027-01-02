@@ -344,9 +344,20 @@
                   <div>
                     <p class="auth-kicker">REPORT_CONSOLE // 举报受理</p>
                     <h2>举报受理</h2>
-                    <p class="auth-sub">可以受理的举报是未处理且被举报人为游客或成员的记录。受理后才会出现“驳回”和“处理完毕”，并可以填写处理反馈。</p>
+                    <p class="auth-sub">“新的受理”只显示未处理且被举报人为游客或成员的举报；“处理中”显示已经被受理的举报。只有未处理的举报可以被受理。</p>
                   </div>
                   <span class="auth-step" aria-hidden="true">A</span>
+                </div>
+
+                <div class="report-admin-tabs" id="adminReportTabs" role="tablist" aria-label="举报受理分类">
+                  <button type="button" class="report-admin-tab is-active" role="tab" aria-selected="true" data-admin-report-tab="new">
+                    新的受理
+                    <span class="report-admin-tab-count" id="adminReportNewCount">0</span>
+                  </button>
+                  <button type="button" class="report-admin-tab" role="tab" aria-selected="false" data-admin-report-tab="processing">
+                    处理中
+                    <span class="report-admin-tab-count" id="adminReportProcessingCount">0</span>
+                  </button>
                 </div>
 
                 <div class="admin-reports-bar">

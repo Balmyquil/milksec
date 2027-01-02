@@ -3592,6 +3592,53 @@ body.login-page { display: flex; flex-direction: column; min-height: 100vh; }
 .admin-home-link:hover { text-decoration: underline; }
 .admin-home-link.is-disabled { color: var(--faint); }
 .admin-reports-card { grid-column: 1 / -1; }
+.report-admin-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 2px 0 14px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(1, 8, 11, .42);
+}
+.report-admin-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: .68rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color .2s ease, background .2s ease, border-color .2s ease;
+}
+.report-admin-tab:hover {
+  color: var(--green);
+  background: rgba(103, 255, 195, .05);
+}
+.report-admin-tab.is-active {
+  border-color: var(--line-strong);
+  background: rgba(103, 255, 195, .1);
+  color: var(--green-bright);
+}
+.report-admin-tab-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(103, 255, 195, .12);
+  color: var(--green);
+  font-size: .58rem;
+  line-height: 1.6;
+  text-align: center;
+}
 .admin-reports-bar {
   display: flex;
   align-items: center;
