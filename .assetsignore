@@ -8,6 +8,8 @@ readme/
 supabase-setup.sql
 supabase-certifications.sql
 supabase-report-rejections.sql
+supabase-grants.sql
+supabase-user-roles-username.sql
 .env.example
 .gitignore
 .assetsignore

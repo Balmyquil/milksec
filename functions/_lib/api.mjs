@@ -266,9 +266,11 @@ async function readBinary(request, limit, tooLargeMessage) {
 function supabaseConfig() {
   const source = runtimeEnv || process.env;
   const url = String((source && source.SUPABASE_URL) || "").trim().replace(/\/+$/, "");
-  const key = String((source && source.SUPABASE_SERVICE_ROLE_KEY) || "").trim();
+  const key = String(
+    (source && (source.SUPABASE_SERVICE_ROLE_KEY || source.SERVICE_KEY)) || ""
+  ).trim();
   if (!url || !key) {
-    console.error("[MilkSec API] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
+    console.error("[MilkSec API] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY / SERVICE_KEY");
     throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
   }
   return { url, key };
@@ -345,6 +347,10 @@ function encodeFilterValue(value) {
     /[!'()*]/g,
     (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
   );
+}
+
+function encodeLikeValue(value) {
+  return `*${encodeFilterValue(value)}*`;
 }
 
 function requireUuid(value, label) {
@@ -956,8 +962,61 @@ async function searchMembers(request) {
     throw new ApiError(400, "搜索内容不能超过 64 个字符。", "VALIDATION");
   }
   const result = await rpc("search_members", { p_query: query });
-  if (!result.ok) must(result, "search members");
-  const rows = Array.isArray(result.data) ? result.data : [];
+  const rows = result.ok && Array.isArray(result.data) ? result.data.slice() : [];
+
+  // 始终补充按用户名匹配的账号，兼容旧 search_members RPC 未匹配 username 的情况。
+  const filters = [`username=ilike.${encodeLikeValue(query)}`];
+  if (!result.ok) {
+    filters.push(`display_name=ilike.${encodeLikeValue(query)}`);
+    if (/^[1-9][0-9]{0,18}$/.test(query)) {
+      filters.push(`uid=eq.${encodeFilterValue(query)}`);
+    }
+    if (UUID_RE.test(query)) {
+      filters.push(`id=eq.${encodeFilterValue(query)}`);
+    }
+  }
+  const accountResults = await Promise.all(
+    filters.map((filter) =>
+      rest(`accounts?${filter}&select=${ACCOUNT_SELECT}&order=uid.asc&limit=20`)
+    )
+  );
+  if (!result.ok && !accountResults.some((item) => item.ok)) {
+    must(result, "search members");
+  }
+  const accountById = new Map();
+  accountResults.forEach((accountResult) => {
+    if (accountResult.ok && Array.isArray(accountResult.data)) {
+      accountResult.data.forEach((account) => {
+        if (account && account.id) accountById.set(String(account.id), account);
+      });
+    }
+  });
+  const knownIds = new Set(rows.map((row) => String(row.id)));
+  const extraAccounts = Array.from(accountById.values()).filter(
+    (account) => !knownIds.has(String(account.id))
+  );
+  if (extraAccounts.length) {
+    const ids = extraAccounts
+      .map((account) => requireUuid(account.id, "search member"))
+      .filter(Boolean);
+    const roleMap = new Map();
+    if (ids.length) {
+      const roleResult = await rest(
+        `user_roles?user_id=in.(${ids.join(",")})&select=user_id,role`
+      );
+      if (roleResult.ok && Array.isArray(roleResult.data)) {
+        roleResult.data.forEach((role) => {
+          roleMap.set(String(role.user_id), role.role);
+        });
+      }
+    }
+    extraAccounts.forEach((account) => {
+      rows.push({
+        ...account,
+        role: roleMap.get(String(account.id)) || "游客",
+      });
+    });
+  }
   return json({ members: rows.map(publicMemberOptionFromRow) }, 200);
 }
 
@@ -1380,11 +1439,26 @@ function isRpcUnavailable(result) {
   return Boolean(result && (result.status === 404 || result.status === 400 || code === "PGRST202"));
 }
 
+function reportDatabase(result, label) {
+  if (result && result.ok) return result.data;
+  const data = result && result.data && typeof result.data === "object" ? result.data : {};
+  const detail = [data.code, data.message].filter(Boolean).join(": ");
+  const status = result ? result.status : "unknown";
+  console.error(
+    `[MilkSec API] ${label} failed (${status})${detail ? `: ${detail}` : ""}`
+  );
+  throw new ApiError(
+    503,
+    `举报数据库操作失败（${detail || "HTTP " + status}）。`,
+    "REPORT_DATABASE_ERROR"
+  );
+}
+
 async function adminAcceptReportFallback(admin, reportId) {
   const read = await rest(
     `reports?id=eq.${encodeFilterValue(reportId)}&select=*&limit=1`
   );
-  const rows = must(read, "read report for accept fallback");
+  const rows = reportDatabase(read, "read report for accept fallback");
   const row = Array.isArray(rows) ? rows[0] : null;
   if (!row) {
     throw new ApiError(404, "没有查到这条举报记录。", "REPORT_NOT_FOUND");
@@ -1423,7 +1497,7 @@ async function adminAcceptReportFallback(admin, reportId) {
       }
     );
   }
-  const updatedRows = must(updated, "accept report fallback");
+  const updatedRows = reportDatabase(updated, "accept report fallback");
   const next = Array.isArray(updatedRows) ? updatedRows[0] : null;
   if (!next || !next.id) {
     throw new ApiError(409, "这条举报已被其他管理员受理，或状态已经变化。", "REPORT_STATE");
@@ -1435,7 +1509,7 @@ async function adminFinalizeReportFallback(admin, reportId, action, resultText) 
   const read = await rest(
     `reports?id=eq.${encodeFilterValue(reportId)}&select=*&limit=1`
   );
-  const rows = must(read, "read report for finalize fallback");
+  const rows = reportDatabase(read, "read report for finalize fallback");
   const row = Array.isArray(rows) ? rows[0] : null;
   if (!row) {
     throw new ApiError(404, "没有查到这条举报记录。", "REPORT_NOT_FOUND");
@@ -1466,7 +1540,7 @@ async function adminFinalizeReportFallback(admin, reportId, action, resultText) 
       },
     }
   );
-  const updatedRows = must(updated, "finalize report fallback");
+  const updatedRows = reportDatabase(updated, "finalize report fallback");
   const next = Array.isArray(updatedRows) ? updatedRows[0] : null;
   if (!next || !next.id) {
     throw new ApiError(409, "这条举报已经不能处理，或状态已经变化。", "REPORT_STATE");
@@ -1478,7 +1552,7 @@ async function adminRejectReport(admin, reportId, reason) {
   const read = await rest(
     `reports?id=eq.${encodeFilterValue(reportId)}&select=*&limit=1`
   );
-  const rows = must(read, "read report for reject");
+  const rows = reportDatabase(read, "read report for reject");
   const row = Array.isArray(rows) ? rows[0] : null;
   if (!row) {
     throw new ApiError(404, "没有查到这条举报记录。", "REPORT_NOT_FOUND");
@@ -1521,7 +1595,7 @@ async function adminRejectReport(admin, reportId, reason) {
       }
     );
   }
-  const updatedRows = must(updated, "reject report");
+  const updatedRows = reportDatabase(updated, "reject report");
   const next = Array.isArray(updatedRows) ? updatedRows[0] : null;
   if (!next || !next.id) {
     throw new ApiError(409, "这条举报已经不能驳回，或状态已经变化。", "REPORT_STATE");
@@ -1539,7 +1613,7 @@ async function adminReopenReport(request) {
   const read = await rest(
     `reports?id=eq.${encodeFilterValue(reportId)}&select=*&limit=1`
   );
-  const rows = must(read, "read report for reopen");
+  const rows = reportDatabase(read, "read report for reopen");
   const row = Array.isArray(rows) ? rows[0] : null;
   if (!row) {
     throw new ApiError(404, "没有查到这条举报记录。", "REPORT_NOT_FOUND");
@@ -1547,17 +1621,38 @@ async function adminReopenReport(request) {
   if (reportStatusFromRow(row) !== 3) {
     throw new ApiError(409, "这条举报当前不在驳回状态。", "REPORT_STATE");
   }
-  const patch = { status: 0, result: null };
-  if ("rejected_at" in row) patch.rejected_at = null;
-  const updated = await rest(
-    `reports?id=eq.${encodeFilterValue(reportId)}&status=eq.3&select=*`,
-    {
-      method: "PATCH",
-      headers: { Prefer: "return=representation" },
-      body: patch,
+  const patches = [
+    { status: 0, result: "" },
+    { status: 0, result: null },
+  ];
+  if ("rejected_at" in row) {
+    patches.push({ status: 0, result: "", rejected_at: null });
+    patches.push({ status: 0, result: null, rejected_at: null });
+  }
+  let updated = null;
+  for (const body of patches) {
+    updated = await rest(
+      `reports?id=eq.${encodeFilterValue(reportId)}&status=eq.3&select=*`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body,
+      }
+    );
+    if (updated.ok) break;
+  }
+  if (!updated || !updated.ok) {
+    const rpcResult = await rpc("admin_finalize_report", {
+      p_report_id: reportId,
+      p_status: 0,
+      p_handler: row.handler || adminHandlerName(admin),
+      p_result: "",
+    });
+    if (rpcResult.ok) {
+      updated = rpcResult;
     }
-  );
-  const updatedRows = must(updated, "reopen report");
+  }
+  const updatedRows = reportDatabase(updated, "reopen report");
   const next = Array.isArray(updatedRows) ? updatedRows[0] : null;
   if (!next || !next.id) {
     throw new ApiError(409, "这条举报已经不在驳回状态。", "REPORT_STATE");
@@ -1601,12 +1696,15 @@ async function adminAcceptReport(request) {
     if (dbCode === "P0001") {
       throw new ApiError(409, String(dbMessage || "这条举报当前不能受理。"), "REPORT_STATE");
     }
-    must(result, "admin accept report");
+    reportDatabase(result, "admin accept report");
   }
   const row = Array.isArray(result.data) ? result.data[0] : null;
   if (!row || !row.id) {
-    console.error("[MilkSec API] admin_accept_report returned an unexpected payload");
-    throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
+    console.error(
+      "[MilkSec API] admin_accept_report returned an unexpected payload; using REST fallback"
+    );
+    const fallbackRow = await adminAcceptReportFallback(admin, reportId);
+    return json({ report: { ...reportFromRow(fallbackRow), acceptedBy: admin.id } }, 200);
   }
   return json({ report: { ...reportFromRow(row), acceptedBy: admin.id } }, 200);
 }
@@ -1663,12 +1761,15 @@ async function adminFinalizeReport(request) {
       }
       throw new ApiError(409, String(dbMessage || "这条举报当前不能处理。"), "REPORT_STATE");
     }
-    must(resultRpc, "admin finalize report");
+    reportDatabase(resultRpc, "admin finalize report");
   }
   const row = Array.isArray(resultRpc.data) ? resultRpc.data[0] : null;
   if (!row || !row.id) {
-    console.error("[MilkSec API] admin_finalize_report returned an unexpected payload");
-    throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
+    console.error(
+      "[MilkSec API] admin_finalize_report returned an unexpected payload; using REST fallback"
+    );
+    const fallbackRow = await adminFinalizeReportFallback(admin, reportId, "complete", result);
+    return json({ report: reportFromRow(fallbackRow) }, 200);
   }
   return json({ report: reportFromRow(row) }, 200);
 }
@@ -1743,6 +1844,46 @@ function cleanCertificationLabel(value) {
   return cleaned.join("");
 }
 
+function assertCertificationStorage(result) {
+  const code = result && result.data && result.data.code;
+  if (code === "42P01" || code === "PGRST205") {
+    throw new ApiError(
+      503,
+      "认证数据表尚未初始化，请先在 Supabase SQL Editor 执行 supabase-certifications.sql。",
+      "CERTIFICATION_TABLE_MISSING"
+    );
+  }
+}
+
+function certificationDatabase(result, label) {
+  if (result && result.ok) return result.data;
+  const data = result && result.data && typeof result.data === "object" ? result.data : {};
+  const detail = [data.code, data.message].filter(Boolean).join(": ");
+  const status = result ? result.status : "unknown";
+  console.error(
+    `[MilkSec API] ${label} failed (${status})${detail ? `: ${detail}` : ""}`
+  );
+  if (data.code === "42P01" || data.code === "PGRST205") {
+    throw new ApiError(
+      503,
+      "认证数据表尚未初始化，请先在 Supabase SQL Editor 执行 supabase-certifications.sql。",
+      "CERTIFICATION_TABLE_MISSING"
+    );
+  }
+  if (data.code === "42501") {
+    throw new ApiError(
+      503,
+      "认证表写入权限不足，请执行 supabase-grants.sql，或重新执行 supabase-certifications.sql 为 service_role 授权。",
+      "CERTIFICATION_PERMISSION"
+    );
+  }
+  throw new ApiError(
+    503,
+    `认证数据库操作失败（${detail || "HTTP " + status}）。`,
+    "CERTIFICATION_DATABASE_ERROR"
+  );
+}
+
 async function adminCertification(request) {
   const admin = await requireRoleLevel(request, 4, "需要 4 级权限。");
   const input = await readJson(request);
@@ -1784,13 +1925,13 @@ async function adminCertification(request) {
           "CERTIFICATION_LIMIT"
         );
       }
-      must(result, "add certification");
+      certificationDatabase(result, "add certification");
     }
   } else if (action === "update" || action === "delete") {
     const owned = await rest(
       `certifications?id=eq.${encodeFilterValue(certId)}&user_id=eq.${encodeFilterValue(userId)}&select=id&limit=1`
     );
-    const ownedRows = must(owned, "find certification");
+    const ownedRows = certificationDatabase(owned, "find certification");
     if (!Array.isArray(ownedRows) || !ownedRows[0]) {
       throw new ApiError(404, "没有找到这个认证。", "CERTIFICATION_NOT_FOUND");
     }
@@ -1804,13 +1945,13 @@ async function adminCertification(request) {
           body: { label, updated_at: new Date().toISOString() },
         }
       );
-      must(updated, "update certification");
+      certificationDatabase(updated, "update certification");
     } else {
       const deleted = await rest(
         `certifications?id=eq.${encodeFilterValue(certId)}`,
         { method: "DELETE", headers: { Prefer: "return=minimal" } }
       );
-      must(deleted, "delete certification");
+      certificationDatabase(deleted, "delete certification");
     }
   } else {
     throw new ApiError(400, "不支持的认证操作。", "VALIDATION");

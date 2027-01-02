@@ -232,9 +232,15 @@
       return;
     }
     const editingId = state.certEditingId;
-    const action = editingId
-      ? AuthAPI.adminUpdateCertification(state.member.uid, editingId, label)
-      : AuthAPI.adminAddCertification(state.member.uid, label);
+    let action;
+    try {
+      action = editingId
+        ? AuthAPI.adminUpdateCertification(state.member.uid, editingId, label)
+        : AuthAPI.adminAddCertification(state.member.uid, label);
+    } catch (error) {
+      showCertError(error && error.message ? error.message : "保存认证失败，请稍后重试。");
+      return;
+    }
     showCertError("");
     setCertBusy(true);
     Promise.resolve(action)
@@ -244,7 +250,9 @@
         showToast(editingId ? "认证已修改。" : "认证已添加。", "success");
       })
       .catch(function (error) {
-        showCertError(error && error.message ? error.message : "保存认证失败，请稍后重试。");
+        const message = error && error.message ? error.message : "保存认证失败，请稍后重试。";
+        showCertError(message);
+        showToast(message, "error");
       })
       .then(function () {
         setCertBusy(false);
