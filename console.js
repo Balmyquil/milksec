@@ -213,14 +213,34 @@
     if (state.checking) return;
     const initial = window.__MILKSEC_ACCOUNT__;
     if (initial && typeof initial === "object" && initial.id && initial.username) {
+      const fromCache = window.__MILKSEC_ACCOUNT_FROM_CACHE__ === true;
       try {
         delete window.__MILKSEC_ACCOUNT__;
+        delete window.__MILKSEC_ACCOUNT_FROM_CACHE__;
       } catch (_) {
         window.__MILKSEC_ACCOUNT__ = null;
       }
       markServiceOnline();
       renderAccount(initial);
       el.consoleRetry.disabled = false;
+      if (fromCache) {
+        state.checking = true;
+        Promise.resolve(AuthAPI.me())
+          .then(function (account) {
+            if (!account) {
+              window.location.replace("login.html?next=index.html");
+              return;
+            }
+            markServiceOnline();
+            renderAccount(account);
+          })
+          .catch(function () {
+            markServiceIssue("暂时无法确认登录状态，正在使用本地缓存。");
+          })
+          .then(function () {
+            state.checking = false;
+          });
+      }
       return;
     }
     state.checking = true;

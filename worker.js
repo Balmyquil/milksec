@@ -20,20 +20,13 @@ async function loadSpaTemplate(request, env) {
   return null;
 }
 
-async function renderSpaPage(request, env, requireAuth) {
+async function renderSpaPage(request, env) {
   const api = createApiHandler(env);
   const meRequest = new Request(new URL("/api/me", request.url).toString(), {
     method: "GET",
     headers: request.headers,
   });
   const meResponse = await api(meRequest);
-
-  if (requireAuth && meResponse.status === 401) {
-    return Response.redirect(
-      new URL("/login?next=index.html", request.url).toString(),
-      302
-    );
-  }
 
   const headers = {
     "Content-Type": "text/html; charset=utf-8",
@@ -85,8 +78,9 @@ export default {
     const isReport = path === "/report" || path === "/report.html";
     const isProfile = /^\/[1-9][0-9]{0,18}\/?$/.test(path);
 
-    if (isApp) return renderSpaPage(request, env, true);
-    if (isLogin || isReport || isProfile) return renderSpaPage(request, env, false);
+    if (isApp || isLogin || isReport || isProfile) {
+      return renderSpaPage(request, env);
+    }
 
     return env.ASSETS.fetch(request);
   },

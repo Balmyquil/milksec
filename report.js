@@ -1199,6 +1199,12 @@
     el.reportFormWrap.hidden = true;
     el.reportRetry.disabled = true;
 
+    const cached =
+      typeof AuthAPI.getCachedAccount === "function"
+        ? AuthAPI.getCachedAccount()
+        : null;
+    if (cached) showReportForm(cached);
+
     try {
       const account = await AuthAPI.me();
       markServiceOnline();
@@ -1208,6 +1214,10 @@
         showLoggedOut();
       }
     } catch (error) {
+      if (cached) {
+        markServiceIssue("暂时无法确认登录状态，正在使用本地缓存。");
+        return;
+      }
       state.account = null;
       updateHeader(null);
       el.reportTabAdmin.hidden = true;

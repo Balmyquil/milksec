@@ -66,6 +66,11 @@
 
   function syncHeader() {
     if (typeof AuthAPI === "undefined" || !AuthAPI.me) return;
+    const cached =
+      typeof AuthAPI.getCachedAccount === "function"
+        ? AuthAPI.getCachedAccount()
+        : null;
+    if (cached) applyAccount(cached);
     AuthAPI.me()
       .then(function (account) {
         leaveOfflineMode();
@@ -73,7 +78,7 @@
       })
       .catch(function () {
         enterOfflineMode();
-        applyAccount(null);
+        if (!cached) applyAccount(null);
       });
   }
 

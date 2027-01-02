@@ -226,7 +226,31 @@
     }
   });
 
+  function primeAccount() {
+    const injected = window.__MILKSEC_ACCOUNT__;
+    if (injected && injected.id && injected.username) {
+      if (
+        window.AuthAPI &&
+        typeof window.AuthAPI.cacheAccount === "function"
+      ) {
+        window.AuthAPI.cacheAccount(injected);
+      }
+      return;
+    }
+    if (
+      window.AuthAPI &&
+      typeof window.AuthAPI.getCachedAccount === "function"
+    ) {
+      const cached = window.AuthAPI.getCachedAccount();
+      if (cached) {
+        window.__MILKSEC_ACCOUNT__ = cached;
+        window.__MILKSEC_ACCOUNT_FROM_CACHE__ = true;
+      }
+    }
+  }
+
   function init() {
+    primeAccount();
     const path = window.location.pathname;
     if (path === "/introduce" || path === "/introduce.html") {
       window.location.replace("/introduce");

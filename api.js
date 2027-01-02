@@ -5,6 +5,8 @@
   const DEFAULT_ERROR = "请求没有成功，请稍后重试。";
   const SERVICE_ERROR = "服务暂时不可用，请稍后重试。";
   const NETWORK_ERROR = "无法连接到服务，请检查网络后重试。";
+  const ACCOUNT_CACHE_KEY = "milksec_account_cache_v1";
+  const ACCOUNT_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 
   class ApiError extends Error {
     constructor(message, code, status) {
@@ -13,6 +15,64 @@
       this.code = code || "REQUEST_FAILED";
       this.status = Number(status) || 0;
     }
+  }
+
+  function accountStorage() {
+    try {
+      return root && root.localStorage ? root.localStorage : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function getCachedAccount() {
+    const storage = accountStorage();
+    if (!storage) return null;
+    try {
+      const raw = storage.getItem(ACCOUNT_CACHE_KEY);
+      if (!raw) return null;
+      const cached = JSON.parse(raw);
+      if (
+        !cached ||
+        !cached.account ||
+        !cached.account.id ||
+        !cached.account.username ||
+        !Number.isFinite(Number(cached.savedAt))
+      ) {
+        storage.removeItem(ACCOUNT_CACHE_KEY);
+        return null;
+      }
+      if (Date.now() - Number(cached.savedAt) > ACCOUNT_CACHE_TTL_MS) {
+        storage.removeItem(ACCOUNT_CACHE_KEY);
+        return null;
+      }
+      return cached.account;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function cacheAccount(account) {
+    const storage = accountStorage();
+    if (!storage) return;
+    try {
+      if (!account || !account.id || !account.username) {
+        storage.removeItem(ACCOUNT_CACHE_KEY);
+        return;
+      }
+      storage.setItem(
+        ACCOUNT_CACHE_KEY,
+        JSON.stringify({ account: account, savedAt: Date.now() })
+      );
+    } catch (_) {}
+  }
+
+  function clearCachedAccount() {
+    const storage = accountStorage();
+    if (!storage) return;
+    try {
+      storage.removeItem(ACCOUNT_CACHE_KEY);
+    } catch (_) {}
   }
 
   async function request(path, options) {
@@ -66,9 +126,15 @@
   async function me() {
     try {
       const data = await request("/me");
-      return data.user || null;
+      const user = data.user || null;
+      if (user) cacheAccount(user);
+      else clearCachedAccount();
+      return user;
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) return null;
+      if (error instanceof ApiError && error.status === 401) {
+        clearCachedAccount();
+        return null;
+      }
       throw error;
     }
   }
@@ -78,6 +144,7 @@
       method: "POST",
       body: { username, password },
     });
+    if (data.user) cacheAccount(data.user);
     return data.user;
   }
 
@@ -86,11 +153,13 @@
       method: "POST",
       body: { username, password },
     });
+    if (data.user) cacheAccount(data.user);
     return data.user;
   }
 
   async function logout() {
     await request("/logout", { method: "POST" });
+    clearCachedAccount();
   }
 
   async function submitReport(reportedId, details) {
@@ -128,6 +197,7 @@
       method: "POST",
       body,
     });
+    if (data.user) cacheAccount(data.user);
     return data.user;
   }
 
@@ -137,6 +207,7 @@
       rawBody: file,
       contentType: file.type,
     });
+    if (data.user) cacheAccount(data.user);
     return data.user;
   }
 
@@ -200,6 +271,7 @@
       method: "POST",
       body: { code },
     });
+    if (data.user) cacheAccount(data.user);
     return data.user;
   }
 
@@ -230,6 +302,9 @@
     adminFinalizeReport,
     redeemCdk,
     createCdk,
+    getCachedAccount,
+    cacheAccount,
+    clearCachedAccount,
     ApiError,
   });
 })(typeof window !== "undefined" ? window : globalThis);
