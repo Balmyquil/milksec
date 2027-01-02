@@ -826,6 +826,14 @@
     if (!state.adminLoading) renderAdminReports(state.adminReports);
   }
 
+  function isOwnProcessingReport(report) {
+    return (
+      reportStatusValue(report) === 1 &&
+      Boolean(state.account) &&
+      String(report.acceptedBy || "") === String(state.account.id || "")
+    );
+  }
+
   function renderAdminReports(reports) {
     const list = Array.isArray(reports) ? reports : [];
     state.adminReports = list;
@@ -833,9 +841,7 @@
     const pending = list.filter(function (report) {
       return reportStatusValue(report) === 0;
     }).length;
-    const processing = list.filter(function (report) {
-      return reportStatusValue(report) === 1;
-    }).length;
+    const processing = list.filter(isOwnProcessingReport).length;
     if (el.adminReportNewCount) el.adminReportNewCount.textContent = String(pending);
     if (el.adminReportProcessingCount) {
       el.adminReportProcessingCount.textContent = String(processing);
@@ -844,7 +850,7 @@
     const filtered = list.filter(function (report) {
       return activeIsNew
         ? reportStatusValue(report) === 0
-        : reportStatusValue(report) === 1;
+        : isOwnProcessingReport(report);
     });
     el.adminReportList.replaceChildren();
     if (!filtered.length) {

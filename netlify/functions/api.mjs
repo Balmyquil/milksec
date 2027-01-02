@@ -964,12 +964,13 @@ function adminPendingReportFromRow(row) {
     reportedUid: row.reported_uid == null ? null : String(row.reported_uid),
     reportedRole: roleFromRow({ role: row.reported_role }),
     reportedRoleLevel: roleLevelFromRow({ role: row.reported_role }),
+    acceptedBy: row.accepted_by == null ? null : String(row.accepted_by),
   };
 }
 
 async function adminPendingReports(request) {
-  await requireAdmin(request);
-  const result = await rpc("admin_pending_reports", {});
+  const admin = await requireAdmin(request);
+  const result = await rpc("admin_pending_reports", { p_user_id: admin.id });
   if (!result.ok) must(result, "admin pending reports");
   const rows = Array.isArray(result.data) ? result.data : [];
   return json({ reports: rows.map(adminPendingReportFromRow) }, 200);
@@ -988,6 +989,7 @@ async function adminAcceptReport(request) {
   }
   const result = await rpc("admin_accept_report", {
     p_report_id: reportId,
+    p_user_id: admin.id,
     p_handler: adminHandlerName(admin),
   });
   if (!result.ok) {
@@ -1003,7 +1005,7 @@ async function adminAcceptReport(request) {
     console.error("[MilkSec API] admin_accept_report returned an unexpected payload");
     throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
   }
-  return json({ report: reportFromRow(row) }, 200);
+  return json({ report: { ...reportFromRow(row), acceptedBy: admin.id } }, 200);
 }
 
 async function adminFinalizeReport(request) {
