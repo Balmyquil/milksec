@@ -1065,7 +1065,7 @@ async function adminSearchAccounts(request) {
   return json({ accounts: rows.map(adminAccountFromRow) }, 200);
 }
 
-function adminPendingReportFromRow(row) {
+function adminPendingReportFromRow(row, includePreviousHandler) {
   return {
     ...reportFromRow(row),
     reportedUsername: row.reported_username == null ? "" : String(row.reported_username),
@@ -1075,13 +1075,27 @@ function adminPendingReportFromRow(row) {
     reportedUid: row.reported_uid == null ? null : String(row.reported_uid),
     reportedRole: roleFromRow({ role: row.reported_role }),
     reportedRoleLevel: roleLevelFromRow({ role: row.reported_role }),
-    acceptedBy: row.accepted_by == null ? null : String(row.accepted_by),
+    acceptedBy:
+      reportStatusFromRow(row) === 0 || row.accepted_by == null
+        ? null
+        : String(row.accepted_by),
+    previousHandler:
+      includePreviousHandler && reportStatusFromRow(row) === 0 && row.handler
+        ? String(row.handler)
+        : "",
   };
 }
 
 function allReportFromRow(row) {
   return {
     ...reportFromRow(row),
+    acceptedBy:
+      reportStatusFromRow(row) === 0 || row.accepted_by == null
+        ? null
+        : String(row.accepted_by),
+    rejectedAt: row.rejected_at || null,
+    previousHandler:
+      reportStatusFromRow(row) === 0 && row.handler ? String(row.handler) : "",
     reporter: {
       id: row.reporter_id == null ? null : String(row.reporter_id),
       uid: row.reporter_uid == null ? null : String(row.reporter_uid),
@@ -1160,6 +1174,7 @@ async function adminPendingReportsFallback(admin) {
         return isOwnProcessing(row);
       }
       if (status !== 0) return false;
+      if (isReopenedReportHiddenFromAdmin(row, admin)) return false;
       const roleLevel = parseRoleLevel(rolesById.get(String(row.reported_id)) || "");
       return roleLevel <= 1;
     })
@@ -1182,33 +1197,182 @@ async function adminPendingReportsFallback(admin) {
 
 async function adminPendingReports(request) {
   const admin = await requireAdmin(request);
+  const includePreviousHandler = Number(admin.roleLevel || 0) >= 5;
+  if (includePreviousHandler) {
+    // 5 级需要看到打回举报的原处理人，直接读取 reports 表以保留 handler 字段。
+    const rows = await adminPendingReportsFallback(admin);
+    return json(
+      {
+        reports: rows
+          .filter((row) => !isReopenedReportHiddenFromAdmin(row, admin))
+          .map((row) =>
+            adminPendingReportFromRow(row, includePreviousHandler)
+          ),
+      },
+      200
+    );
+  }
   const result = await rpc("admin_pending_reports", { p_user_id: admin.id });
   if (result.ok) {
     const rows = Array.isArray(result.data) ? result.data : [];
-    return json({ reports: rows.map(adminPendingReportFromRow) }, 200);
+    return json(
+      {
+        reports: rows
+          .filter((row) => !isReopenedReportHiddenFromAdmin(row, admin))
+          .map((row) =>
+            adminPendingReportFromRow(row, includePreviousHandler)
+          ),
+      },
+      200
+    );
   }
   console.error(
     `[MilkSec API] admin_pending_reports RPC failed (${result.status}); using REST fallback`
   );
   const rows = await adminPendingReportsFallback(admin);
-  return json({ reports: rows.map(adminPendingReportFromRow) }, 200);
+  return json(
+    {
+      reports: rows
+        .filter((row) => !isReopenedReportHiddenFromAdmin(row, admin))
+        .map((row) =>
+          adminPendingReportFromRow(row, includePreviousHandler)
+        ),
+    },
+    200
+  );
+}
+
+async function allReportsFallback() {
+  const result = await rest("reports?select=*&order=created_at.desc&limit=500");
+  const rows = must(result, "read all reports fallback");
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) return [];
+  const ids = new Set();
+  list.forEach((row) => {
+    [row.reporter_id, row.reported_id].forEach((value) => {
+      const id = String(value || "");
+      if (UUID_RE.test(id)) ids.add(id);
+    });
+  });
+  const accountsById = new Map();
+  if (ids.size) {
+    const accountResult = await rest(
+      `accounts?id=in.(${Array.from(ids).join(",")})&select=*`
+    );
+    if (accountResult.ok) {
+      (Array.isArray(accountResult.data) ? accountResult.data : []).forEach((account) => {
+        accountsById.set(String(account.id), account);
+      });
+    } else {
+      console.error(`[MilkSec API] read all reports accounts failed (${accountResult.status})`);
+    }
+  }
+  return list.map((row) => {
+    const reporter = accountsById.get(String(row.reporter_id || "")) || {};
+    const reported = accountsById.get(String(row.reported_id || "")) || {};
+    return {
+      ...row,
+      reporter_uid: reporter.uid,
+      reporter_username: reporter.username,
+      reporter_display_name: reporter.display_name,
+      reported_uid: reported.uid,
+      reported_username: reported.username,
+      reported_display_name: reported.display_name,
+    };
+  });
 }
 
 async function allReports(request) {
   const user = await requireRoleLevel(request, 5, "需要 5 级权限。");
-  const result = await rpc("admin_all_reports", { p_user_id: user.id });
+  // 直接读取 reports 表，避免依赖旧 RPC，并保留打回举报的原处理人字段。
+  const rows = await allReportsFallback();
+  return json(
+    {
+      reports: rows
+        .filter((row) => !isReopenedReportHiddenFromAdmin(row, user))
+        .map(allReportFromRow),
+    },
+    200
+  );
+}
+
+function recentRejectionFromRow(row, accountsById) {
+  const base = reportFromRow(row);
+  const reporter = accountsById.get(String(row.reporter_id || "")) || {};
+  const reported = accountsById.get(String(row.reported_id || "")) || {};
+  return {
+    ...base,
+    rejectedAt: row.rejected_at || row.created_at || null,
+    reporter: {
+      id: row.reporter_id == null ? null : String(row.reporter_id),
+      uid: reporter.uid == null ? null : String(reporter.uid),
+      username: reporter.username == null ? "" : String(reporter.username),
+      displayName: reporter.display_name == null ? "" : String(reporter.display_name),
+    },
+    reported: {
+      id: row.reported_id == null ? null : String(row.reported_id),
+      uid: reported.uid == null ? null : String(reported.uid),
+      username: reported.username == null ? "" : String(reported.username),
+      displayName: reported.display_name == null ? "" : String(reported.display_name),
+    },
+  };
+}
+
+async function recentRejections(request) {
+  await requireRoleLevel(request, 4, "需要 4 级权限。");
+  let result = await rest(
+    "reports?status=eq.3&select=*&order=rejected_at.desc&limit=200"
+  );
+  let usingRejectedAt = true;
   if (!result.ok) {
-    if (result.data && result.data.code === "P0001") {
-      throw new ApiError(403, String(result.data.message || "需要 5 级权限。"), "FORBIDDEN");
-    }
-    must(result, "read all reports");
+    usingRejectedAt = false;
+    result = await rest("reports?status=eq.3&select=*&order=created_at.desc&limit=200");
   }
-  const rows = Array.isArray(result.data) ? result.data : [];
-  return json({ reports: rows.map(allReportFromRow) }, 200);
+  const rows = must(result, "read recent rejections");
+  const cutoff = Date.now() - 3 * 24 * 60 * 60 * 1000;
+  const list = (Array.isArray(rows) ? rows : []).filter((row) => {
+    const raw = usingRejectedAt && row.rejected_at ? row.rejected_at : row.created_at;
+    const timestamp = Date.parse(String(raw || ""));
+    return Number.isFinite(timestamp) && timestamp >= cutoff;
+  });
+  const ids = new Set();
+  list.forEach((row) => {
+    [row.reporter_id, row.reported_id].forEach((value) => {
+      const id = String(value || "");
+      if (UUID_RE.test(id)) ids.add(id);
+    });
+  });
+  const accountsById = new Map();
+  if (ids.size) {
+    const accountResult = await rest(
+      `accounts?id=in.(${Array.from(ids).join(",")})&select=*`
+    );
+    if (accountResult.ok) {
+      (Array.isArray(accountResult.data) ? accountResult.data : []).forEach((account) => {
+        accountsById.set(String(account.id), account);
+      });
+    }
+  }
+  return json(
+    { reports: list.map((row) => recentRejectionFromRow(row, accountsById)) },
+    200
+  );
 }
 
 function adminHandlerName(admin) {
   return (admin && (admin.displayName || admin.username)) || DEFAULT_HANDLER;
+}
+
+function isReopenedReportHiddenFromAdmin(row, admin) {
+  if (!row || reportStatusFromRow(row) !== 0) return false;
+  const handlerName = String(adminHandlerName(admin) || "").trim();
+  const rowHandler = String(row.handler || "").trim();
+  const handlerMatches = Boolean(rowHandler && handlerName && rowHandler === handlerName);
+  const blockerMatches =
+    row.accepted_by !== undefined &&
+    row.accepted_by !== null &&
+    String(row.accepted_by) === String(admin.id);
+  return handlerMatches || blockerMatches;
 }
 
 function isRpcUnavailable(result) {
@@ -1227,6 +1391,9 @@ async function adminAcceptReportFallback(admin, reportId) {
   }
   if (reportStatusFromRow(row) !== 0) {
     throw new ApiError(409, "这条举报当前不能受理。", "REPORT_STATE");
+  }
+  if (isReopenedReportHiddenFromAdmin(row, admin)) {
+    throw new ApiError(403, "这条举报已由你驳回并打回，不能再次操作。", "FORBIDDEN");
   }
   const reportedId = String(row.reported_id || "");
   if (!UUID_RE.test(reportedId)) {
@@ -1278,14 +1445,17 @@ async function adminFinalizeReportFallback(admin, reportId, action, resultText) 
   const isOwn = hasAcceptedBy
     ? String(row.accepted_by) === String(admin.id)
     : String(row.handler || "").trim() === handler;
-  if (reportStatusFromRow(row) !== 1 || !isOwn) {
+  const canManageAny = Number(admin.roleLevel || 0) >= 5;
+  if (reportStatusFromRow(row) !== 1 || (!isOwn && !canManageAny)) {
     throw new ApiError(409, "这条举报当前不能处理，或不是由你受理的。", "REPORT_STATE");
   }
-  const ownFilter = hasAcceptedBy
-    ? `accepted_by=eq.${encodeFilterValue(admin.id)}`
-    : `handler=eq.${encodeFilterValue(handler)}`;
+  const ownershipFilter = canManageAny
+    ? "status=eq.1"
+    : hasAcceptedBy
+      ? `status=eq.1&accepted_by=eq.${encodeFilterValue(admin.id)}`
+      : `status=eq.1&handler=eq.${encodeFilterValue(handler)}`;
   const updated = await rest(
-    `reports?id=eq.${encodeFilterValue(reportId)}&status=eq.1&${ownFilter}&select=*`,
+    `reports?id=eq.${encodeFilterValue(reportId)}&${ownershipFilter}&select=*`,
     {
       method: "PATCH",
       headers: { Prefer: "return=representation" },
@@ -1304,12 +1474,114 @@ async function adminFinalizeReportFallback(admin, reportId, action, resultText) 
   return next;
 }
 
+async function adminRejectReport(admin, reportId, reason) {
+  const read = await rest(
+    `reports?id=eq.${encodeFilterValue(reportId)}&select=*&limit=1`
+  );
+  const rows = must(read, "read report for reject");
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) {
+    throw new ApiError(404, "没有查到这条举报记录。", "REPORT_NOT_FOUND");
+  }
+  const status = reportStatusFromRow(row);
+  if (status !== 0 && status !== 1) {
+    throw new ApiError(409, "这条举报当前不能驳回。", "REPORT_STATE");
+  }
+  if (isReopenedReportHiddenFromAdmin(row, admin)) {
+    throw new ApiError(403, "这条举报已由你驳回并打回，不能再次操作。", "FORBIDDEN");
+  }
+  const handler = adminHandlerName(admin);
+  if (status === 1) {
+    const hasAcceptedBy = row.accepted_by !== undefined && row.accepted_by !== null;
+    const isOwn = hasAcceptedBy
+      ? String(row.accepted_by) === String(admin.id)
+      : String(row.handler || "").trim() === handler;
+    if (!isOwn && Number(admin.roleLevel || 0) < 5) {
+      throw new ApiError(409, "这条举报当前不能驳回，或不是由你受理的。", "REPORT_STATE");
+    }
+  }
+  const baseBody = { status: 3, handler, result: reason };
+  if ("accepted_by" in row) baseBody.accepted_by = admin.id;
+  let updated = await rest(
+    `reports?id=eq.${encodeFilterValue(reportId)}&status=in.(0,1)&select=*`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: { ...baseBody, rejected_at: new Date().toISOString() },
+    }
+  );
+  if (!updated.ok && updated.status === 400) {
+    // 兼容尚未添加 rejected_at 列的旧表。
+    updated = await rest(
+      `reports?id=eq.${encodeFilterValue(reportId)}&status=in.(0,1)&select=*`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: baseBody,
+      }
+    );
+  }
+  const updatedRows = must(updated, "reject report");
+  const next = Array.isArray(updatedRows) ? updatedRows[0] : null;
+  if (!next || !next.id) {
+    throw new ApiError(409, "这条举报已经不能驳回，或状态已经变化。", "REPORT_STATE");
+  }
+  return next;
+}
+
+async function adminReopenReport(request) {
+  await requireRoleLevel(request, 4, "需要 4 级权限。");
+  const input = await readJson(request);
+  const reportId = String(input.id || "").trim();
+  if (!UUID_RE.test(reportId)) {
+    throw new ApiError(400, "举报编号格式不正确。", "VALIDATION");
+  }
+  const read = await rest(
+    `reports?id=eq.${encodeFilterValue(reportId)}&select=*&limit=1`
+  );
+  const rows = must(read, "read report for reopen");
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) {
+    throw new ApiError(404, "没有查到这条举报记录。", "REPORT_NOT_FOUND");
+  }
+  if (reportStatusFromRow(row) !== 3) {
+    throw new ApiError(409, "这条举报当前不在驳回状态。", "REPORT_STATE");
+  }
+  const patch = { status: 0, result: null };
+  if ("rejected_at" in row) patch.rejected_at = null;
+  const updated = await rest(
+    `reports?id=eq.${encodeFilterValue(reportId)}&status=eq.3&select=*`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: patch,
+    }
+  );
+  const updatedRows = must(updated, "reopen report");
+  const next = Array.isArray(updatedRows) ? updatedRows[0] : null;
+  if (!next || !next.id) {
+    throw new ApiError(409, "这条举报已经不在驳回状态。", "REPORT_STATE");
+  }
+  return json({ report: reportFromRow(next) }, 200);
+}
+
 async function adminAcceptReport(request) {
   const admin = await requireAdmin(request);
   const input = await readJson(request);
   const reportId = String(input.id || "").trim();
   if (!UUID_RE.test(reportId)) {
     throw new ApiError(400, "举报编号格式不正确。", "VALIDATION");
+  }
+  const read = await rest(
+    `reports?id=eq.${encodeFilterValue(reportId)}&select=*&limit=1`
+  );
+  if (
+    read.ok &&
+    Array.isArray(read.data) &&
+    read.data[0] &&
+    isReopenedReportHiddenFromAdmin(read.data[0], admin)
+  ) {
+    throw new ApiError(403, "这条举报已由你驳回并打回，不能再次操作。", "FORBIDDEN");
   }
   const result = await rpc("admin_accept_report", {
     p_report_id: reportId,
@@ -1351,12 +1623,23 @@ async function adminFinalizeReport(request) {
   if (action !== "complete" && action !== "reject") {
     throw new ApiError(400, "处理结果只能是处理完毕或驳回。", "VALIDATION");
   }
+  if (action === "reject" && !result) {
+    throw new ApiError(400, "请填写驳回原因。", "VALIDATION");
+  }
   if ([...result].length > 300) {
-    throw new ApiError(400, "处理反馈不能超过 300 个字。", "VALIDATION");
+    throw new ApiError(
+      400,
+      action === "reject" ? "驳回原因不能超过 300 个字。" : "处理反馈不能超过 300 个字。",
+      "VALIDATION"
+    );
+  }
+  if (action === "reject") {
+    const row = await adminRejectReport(admin, reportId, result);
+    return json({ report: reportFromRow(row) }, 200);
   }
   const resultRpc = await rpc("admin_finalize_report", {
     p_report_id: reportId,
-    p_status: action === "complete" ? 2 : 3,
+    p_status: 2,
     p_handler: adminHandlerName(admin),
     p_result: result,
   });
@@ -1371,6 +1654,13 @@ async function adminFinalizeReport(request) {
     const dbCode = resultRpc.data && resultRpc.data.code;
     const dbMessage = resultRpc.data && resultRpc.data.message;
     if (dbCode === "P0001") {
+      if (Number(admin.roleLevel || 0) >= 5) {
+        console.error(
+          "[MilkSec API] admin_finalize_report RPC rejected level-5 request; using REST fallback"
+        );
+        const row = await adminFinalizeReportFallback(admin, reportId, "complete", result);
+        return json({ report: reportFromRow(row) }, 200);
+      }
       throw new ApiError(409, String(dbMessage || "这条举报当前不能处理。"), "REPORT_STATE");
     }
     must(resultRpc, "admin finalize report");
@@ -1896,6 +2186,12 @@ async function handleRequest(request) {
       }
       return await allReports(request);
     }
+    if (route === "recent-rejections") {
+      if (method !== "GET" && method !== "HEAD") {
+        throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      }
+      return await recentRejections(request);
+    }
     if (route === "admin-clear-profile") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
       return await adminClearProfile(request);
@@ -1911,6 +2207,10 @@ async function handleRequest(request) {
     if (route === "admin-finalize-report") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
       return await adminFinalizeReport(request);
+    }
+    if (route === "admin-reopen-report") {
+      if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      return await adminReopenReport(request);
     }
     if (route === "redeem-cdk") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");

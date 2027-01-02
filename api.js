@@ -250,6 +250,11 @@
     return Array.isArray(data.reports) ? data.reports : [];
   }
 
+  async function getRecentRejections() {
+    const data = await request("/recent-rejections");
+    return Array.isArray(data.reports) ? data.reports : [];
+  }
+
   async function adminClearProfile(uid, field) {
     const data = await request("/admin-clear-profile", {
       method: "POST",
@@ -298,6 +303,14 @@
     return data.report;
   }
 
+  async function adminReopenReport(reportId) {
+    const data = await request("/admin-reopen-report", {
+      method: "POST",
+      body: { id: reportId },
+    });
+    return data.report;
+  }
+
   async function redeemCdk(code) {
     const data = await request("/redeem-cdk", {
       method: "POST",
@@ -329,12 +342,14 @@
     adminBan,
     adminPendingReports,
     getAllReports,
+    getRecentRejections,
     adminClearProfile,
     adminAddCertification,
     adminUpdateCertification,
     adminDeleteCertification,
     adminAcceptReport,
     adminFinalizeReport,
+    adminReopenReport,
     redeemCdk,
     createCdk,
     getCachedAccount,

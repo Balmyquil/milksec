@@ -653,6 +653,7 @@
                 <button type="button" class="auth-tab" id="reportTabMine" role="tab" aria-selected="false" aria-controls="reportMineView" data-report-tab="mine">我的举报</button>
                 <button type="button" class="auth-tab" id="reportTabAdmin" role="tab" aria-selected="false" aria-controls="reportAdminView" data-report-tab="admin" hidden>举报受理</button>
                 <button type="button" class="auth-tab" id="reportTabAll" role="tab" aria-selected="false" aria-controls="reportAllView" data-report-tab="all" hidden>所有举报</button>
+                <button type="button" class="auth-tab" id="reportTabRecent" role="tab" aria-selected="false" aria-controls="reportRecentView" data-report-tab="recent" hidden>近期驳回</button>
               </div>
 
               <div id="reportSubmitView">
@@ -890,7 +891,7 @@
                   <div>
                     <p class="auth-kicker">REPORT_CONSOLE // 举报受理</p>
                     <h2>举报受理</h2>
-                    <p class="auth-sub">“新的受理”只显示未处理且被举报人为游客或成员的举报；“处理中”显示已经被受理的举报。只有未处理的举报可以被受理。</p>
+                    <p class="auth-sub">“新的受理”只显示未处理且被举报人为游客或成员的举报；“处理中”显示当前管理员已受理的举报。未处理的举报可以被受理，每条举报都可以填写原因驳回。</p>
                   </div>
                   <span class="auth-step" aria-hidden="true">A</span>
                 </div>
@@ -929,7 +930,7 @@
                   <div>
                     <p class="auth-kicker">ALL_REPORTS // 所有举报</p>
                     <h2>所有举报</h2>
-                    <p class="auth-sub">仅 5 级权限可见。举报人和被举报人可以点击进入主页。</p>
+                    <p class="auth-sub">仅 5 级权限可见。未处理举报可受理，处理中举报可填写反馈并关闭；举报人和被举报人可以点击进入主页。</p>
                   </div>
                   <span class="auth-step" aria-hidden="true">ALL</span>
                 </div>
@@ -965,6 +966,34 @@
 
                 <p class="report-mine-empty" id="allReportEmpty" hidden>当前没有举报记录。</p>
                 <div class="admin-reports" id="allReportList" hidden></div>
+              </div>
+
+              <div id="reportRecentView" hidden>
+                <div class="auth-head">
+                  <div>
+                    <p class="auth-kicker">RECENT_REJECTIONS // 近期驳回</p>
+                    <h2>近期驳回</h2>
+                    <p class="auth-sub">仅 4 级及以上可见，展示近 3 天内被驳回的举报信息。可将举报打回重新进入未处理，原处理人不会再看到该举报。</p>
+                  </div>
+                  <span class="auth-step" aria-hidden="true">REJ</span>
+                </div>
+
+                <div class="admin-reports-bar">
+                  <span class="admin-reports-count" id="recentRejectionsCount">—</span>
+                  <button type="button" class="btn btn-outline admin-refresh" id="recentRejectionsRefresh">刷新</button>
+                </div>
+
+                <div class="form-alert report-alert" id="recentRejectionsAlert" role="alert" hidden>
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.7" stroke="currentColor" stroke-width="1.7"/>
+                    <path d="M12 7.6v5.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                    <circle cx="12" cy="16.3" r="1.05" fill="currentColor"/>
+                  </svg>
+                  <span id="recentRejectionsAlertText"></span>
+                </div>
+
+                <p class="report-mine-empty" id="recentRejectionsEmpty" hidden>近 3 天没有驳回记录。</p>
+                <div class="admin-reports" id="recentRejectionsList" hidden></div>
               </div>
             </section>
           </div>
