@@ -166,6 +166,11 @@
     return Array.isArray(data.reports) ? data.reports : [];
   }
 
+  async function getAllReports() {
+    const data = await request("/all-reports");
+    return Array.isArray(data.reports) ? data.reports : [];
+  }
+
   async function adminClearProfile(uid, field) {
     const data = await request("/admin-clear-profile", {
       method: "POST",
@@ -219,6 +224,7 @@
     adminRegister,
     adminBan,
     adminPendingReports,
+    getAllReports,
     adminClearProfile,
     adminAcceptReport,
     adminFinalizeReport,

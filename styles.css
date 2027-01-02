@@ -1349,6 +1349,9 @@ main { display: block; }
 .report-tabs.is-admin { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .report-tabs.is-admin::before { width: calc(25% - 3px); }
 .report-tabs[data-mode="admin"]::before { transform: translateX(300%); }
+.report-tabs.is-level5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.report-tabs.is-level5::before { width: calc(20% - 3px); }
+.report-tabs[data-mode="all"]::before { transform: translateX(400%); }
 .report-user-combo { position: relative; }
 .report-user-results {
   position: absolute;
@@ -3778,6 +3781,79 @@ body.login-page { display: flex; flex-direction: column; min-height: 100vh; }
   margin: 0;
   padding: 0 16px;
   font-size: .68rem;
+}
+
+/* ---------- 所有举报 ---------- */
+.all-report-persons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.all-report-person {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(1, 8, 11, .5);
+}
+.all-report-person-label {
+  display: block;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: .54rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.all-report-person-link,
+.all-report-person-name {
+  display: block;
+  margin-top: 4px;
+  color: var(--green);
+  font-size: .8rem;
+  font-weight: 700;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.all-report-person-link:hover { text-decoration: underline; }
+.all-report-person-name { color: var(--muted); }
+.all-report-person-meta {
+  display: block;
+  margin-top: 3px;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: .58rem;
+  overflow-wrap: anywhere;
+}
+.all-report-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.all-report-field {
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+.all-report-field:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.all-report-field-label {
+  display: block;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: .54rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.all-report-field-value {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: .76rem;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- 后端失联：红色离线主题 ---------- */

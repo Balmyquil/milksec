@@ -73,6 +73,18 @@
     reportMineEmpty: document.getElementById("reportMineEmpty"),
     reportTabAdmin: document.getElementById("reportTabAdmin"),
     reportAdminView: document.getElementById("reportAdminView"),
+    reportTabAll: document.getElementById("reportTabAll"),
+    reportAllView: document.getElementById("reportAllView"),
+    allReportTabs: document.getElementById("allReportTabs"),
+    allReportPendingCount: document.getElementById("allReportPendingCount"),
+    allReportProcessingCount: document.getElementById("allReportProcessingCount"),
+    allReportFinalizedCount: document.getElementById("allReportFinalizedCount"),
+    allReportCount: document.getElementById("allReportCount"),
+    allReportRefresh: document.getElementById("allReportRefresh"),
+    allReportAlert: document.getElementById("allReportAlert"),
+    allReportAlertText: document.getElementById("allReportAlertText"),
+    allReportEmpty: document.getElementById("allReportEmpty"),
+    allReportList: document.getElementById("allReportList"),
     adminReportTabs: document.getElementById("adminReportTabs"),
     adminReportNewCount: document.getElementById("adminReportNewCount"),
     adminReportProcessingCount: document.getElementById("adminReportProcessingCount"),
@@ -95,6 +107,9 @@
     adminActionBusy: false,
     adminReports: [],
     adminReportTab: "new",
+    allReports: [],
+    allReportsLoading: false,
+    allReportTab: "pending",
     searchSeq: 0,
     searchTimer: null,
     selectedMember: null,
@@ -445,8 +460,12 @@
   function showReportForm(account) {
     state.account = account;
     updateHeader(account);
-    el.reportTabAdmin.hidden = !account.isAdmin;
-    el.reportTabs.classList.toggle("is-admin", Boolean(account.isAdmin));
+    const admin = Boolean(account.isAdmin);
+    const level5 = Number(account.roleLevel || 0) >= 5;
+    el.reportTabAdmin.hidden = !admin;
+    el.reportTabAll.hidden = !level5;
+    el.reportTabs.classList.toggle("is-admin", admin);
+    el.reportTabs.classList.toggle("is-level5", level5);
     const label = (account.displayName || "").trim() || account.username;
     el.reportIdentity.textContent = label + " · " + (account.role || "游客");
     el.reportLoading.hidden = true;
@@ -454,7 +473,11 @@
     el.reportFormWrap.hidden = false;
     if (state.tab === "mine") refreshMineView();
     if (state.tab === "admin") {
-      if (account.isAdmin) loadAdminReports();
+      if (admin) loadAdminReports();
+      else setReportTab("submit");
+    }
+    if (state.tab === "all") {
+      if (level5) loadAllReports();
       else setReportTab("submit");
     }
   }
@@ -463,7 +486,9 @@
     state.account = null;
     updateHeader(null);
     el.reportTabAdmin.hidden = true;
+    el.reportTabAll.hidden = true;
     el.reportTabs.classList.remove("is-admin");
+    el.reportTabs.classList.remove("is-level5");
     clearForm();
     setLoading(false);
     showLoginPrompt(
@@ -474,12 +499,14 @@
     );
     if (state.tab === "mine") refreshMineView();
     if (state.tab === "admin") setReportTab("submit");
+    if (state.tab === "all") setReportTab("submit");
   }
 
   /* ---------- 举报 / 查询切换 ---------- */
   function setReportTab(tab) {
-    let next = tab === "query" ? "query" : tab === "mine" ? "mine" : tab === "admin" ? "admin" : "submit";
+    let next = tab === "query" ? "query" : tab === "mine" ? "mine" : tab === "admin" ? "admin" : tab === "all" ? "all" : "submit";
     if (next === "admin" && !(state.account && state.account.isAdmin)) next = "submit";
+    if (next === "all" && !(state.account && Number(state.account.roleLevel || 0) >= 5)) next = "submit";
     state.tab = next;
     if (state.tab !== "submit") hideReportedResults();
     el.reportTabs.dataset.mode = state.tab;
@@ -487,12 +514,15 @@
     el.reportTabQuery.setAttribute("aria-selected", String(state.tab === "query"));
     el.reportTabMine.setAttribute("aria-selected", String(state.tab === "mine"));
     el.reportTabAdmin.setAttribute("aria-selected", String(state.tab === "admin"));
+    el.reportTabAll.setAttribute("aria-selected", String(state.tab === "all"));
     el.reportSubmitView.hidden = state.tab !== "submit";
     el.reportQueryView.hidden = state.tab !== "query";
     el.reportMineView.hidden = state.tab !== "mine";
     el.reportAdminView.hidden = state.tab !== "admin";
+    el.reportAllView.hidden = state.tab !== "all";
     if (state.tab === "mine") refreshMineView();
     if (state.tab === "admin") loadAdminReports();
+    if (state.tab === "all") loadAllReports();
   }
 
   function clearQueryInputError() {
@@ -993,6 +1023,174 @@
       });
   }
 
+  /* ---------- 5 级权限：所有举报 ---------- */
+  function clearAllReportAlert() {
+    el.allReportAlert.hidden = true;
+    el.allReportAlertText.textContent = "";
+  }
+
+  function showAllReportAlert(message) {
+    el.allReportAlertText.textContent = message;
+    el.allReportAlert.hidden = false;
+  }
+
+  function updateAllReportTabs() {
+    if (!el.allReportTabs) return;
+    el.allReportTabs.querySelectorAll("[data-all-report-tab]").forEach(function (button) {
+      const active = button.getAttribute("data-all-report-tab") === state.allReportTab;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-selected", active ? "true" : "false");
+    });
+  }
+
+  function setAllReportTab(tab) {
+    state.allReportTab =
+      tab === "processing" ? "processing" : tab === "finalized" ? "finalized" : "pending";
+    updateAllReportTabs();
+    if (!state.allReportsLoading) renderAllReports(state.allReports);
+  }
+
+  function allReportMatchesTab(report, tab) {
+    const status = reportStatusValue(report);
+    if (tab === "pending") return status === 0;
+    if (tab === "processing") return status === 1;
+    return status === 2 || status === 3;
+  }
+
+  function createAllReportPerson(label, person, fallbackText) {
+    const box = makeNode("div", "all-report-person");
+    box.appendChild(makeNode("span", "all-report-person-label", label));
+    const data = person || {};
+    const name = data.displayName || data.username || fallbackText || "未知成员";
+    if (data.uid) {
+      const link = makeNode("a", "all-report-person-link", name);
+      link.href = "/" + encodeURIComponent(data.uid);
+      box.appendChild(link);
+    } else {
+      box.appendChild(makeNode("span", "all-report-person-name", name));
+    }
+    const meta = [];
+    if (data.username) meta.push("@" + data.username);
+    if (data.uid) meta.push("UID " + data.uid);
+    if (meta.length) {
+      box.appendChild(makeNode("span", "all-report-person-meta", meta.join(" · ")));
+    }
+    return box;
+  }
+
+  function createAllReportField(label, value) {
+    const field = makeNode("div", "all-report-field");
+    field.appendChild(makeNode("span", "all-report-field-label", label));
+    field.appendChild(makeNode("p", "all-report-field-value", value));
+    return field;
+  }
+
+  function createAllReportCard(report) {
+    const status = reportStatusValue(report);
+    const card = makeNode("article", "admin-report all-report");
+    const head = makeNode("div", "admin-report-head");
+    head.append(
+      makeNode("span", "query-status status-" + status, reportStatusLabels[status]),
+      makeNode("span", "admin-report-time", formatDateTime(report.createdAt))
+    );
+    const persons = makeNode("div", "all-report-persons");
+    persons.append(
+      createAllReportPerson("举报人", report.reporter, "未知举报人"),
+      createAllReportPerson("被举报人", report.reported, report.reportedId || "未知被举报人")
+    );
+    const fields = makeNode("div", "all-report-fields");
+    fields.appendChild(createAllReportField("举报详情", report.details || "（无补充详情）"));
+    if (status === 1) {
+      fields.appendChild(
+        createAllReportField("处理人", report.handler || "Server Console Forcely")
+      );
+    }
+    if (status === 2 || status === 3) {
+      fields.appendChild(
+        createAllReportField("反馈", report.result || "处理人未设置反馈")
+      );
+    }
+    card.append(head, persons, fields);
+    return card;
+  }
+
+  function renderAllReports(reports) {
+    const list = Array.isArray(reports) ? reports : [];
+    state.allReports = list;
+    updateAllReportTabs();
+    const counts = { pending: 0, processing: 0, finalized: 0 };
+    list.forEach(function (report) {
+      const status = reportStatusValue(report);
+      if (status === 0) counts.pending += 1;
+      else if (status === 1) counts.processing += 1;
+      else counts.finalized += 1;
+    });
+    if (el.allReportPendingCount) el.allReportPendingCount.textContent = String(counts.pending);
+    if (el.allReportProcessingCount) {
+      el.allReportProcessingCount.textContent = String(counts.processing);
+    }
+    if (el.allReportFinalizedCount) {
+      el.allReportFinalizedCount.textContent = String(counts.finalized);
+    }
+    const filtered = list.filter(function (report) {
+      return allReportMatchesTab(report, state.allReportTab);
+    });
+    el.allReportList.replaceChildren();
+    if (!filtered.length) {
+      el.allReportCount.textContent = "当前分类 0 条";
+      el.allReportEmpty.textContent = "当前分类没有举报记录。";
+      el.allReportEmpty.hidden = false;
+      el.allReportList.hidden = true;
+      return;
+    }
+    el.allReportCount.textContent = "当前分类 " + filtered.length + " 条";
+    filtered.forEach(function (report) {
+      el.allReportList.appendChild(createAllReportCard(report));
+    });
+    el.allReportEmpty.hidden = true;
+    el.allReportList.hidden = false;
+  }
+
+  function loadAllReports() {
+    if (
+      !state.account ||
+      Number(state.account.roleLevel || 0) < 5 ||
+      state.allReportsLoading
+    ) {
+      return;
+    }
+    if (typeof AuthAPI === "undefined" || typeof AuthAPI.getAllReports !== "function") {
+      showAllReportAlert("所有举报功能还没有加载好，请刷新页面后再试。");
+      return;
+    }
+    state.allReportsLoading = true;
+    el.allReportRefresh.disabled = true;
+    el.allReportCount.textContent = "正在读取…";
+    el.allReportEmpty.hidden = true;
+    el.allReportList.hidden = true;
+    clearAllReportAlert();
+    Promise.resolve(AuthAPI.getAllReports())
+      .then(function (reports) {
+        state.allReportsLoading = false;
+        el.allReportRefresh.disabled = false;
+        markServiceOnline();
+        renderAllReports(reports);
+      })
+      .catch(function (error) {
+        state.allReportsLoading = false;
+        el.allReportRefresh.disabled = false;
+        el.allReportCount.textContent = "—";
+        if (error && error.code === "UNAUTHENTICATED") {
+          markServiceOnline();
+          showLoggedOut();
+          return;
+        }
+        const message = error && error.message ? error.message : "读取所有举报失败，请稍后重试。";
+        if (isConnectionError(error)) markServiceIssue(message);
+        showAllReportAlert(message);
+      });
+  }
+
   async function checkSession() {
     if (state.checking) return;
     state.checking = true;
@@ -1013,8 +1211,10 @@
       state.account = null;
       updateHeader(null);
       el.reportTabAdmin.hidden = true;
+      el.reportTabAll.hidden = true;
       el.reportTabs.classList.remove("is-admin");
-      if (state.tab === "admin") setReportTab("submit");
+      el.reportTabs.classList.remove("is-level5");
+      if (state.tab === "admin" || state.tab === "all") setReportTab("submit");
       clearForm();
       markServiceIssue("服务暂时不可用，请稍后重试。");
       showLoginPrompt(
@@ -1159,6 +1359,14 @@
         const button = event.target.closest("[data-admin-report-tab]");
         if (!button) return;
         setAdminReportTab(button.getAttribute("data-admin-report-tab"));
+      });
+    }
+    if (el.allReportRefresh) el.allReportRefresh.addEventListener("click", loadAllReports);
+    if (el.allReportTabs) {
+      el.allReportTabs.addEventListener("click", function (event) {
+        const button = event.target.closest("[data-all-report-tab]");
+        if (!button) return;
+        setAllReportTab(button.getAttribute("data-all-report-tab"));
       });
     }
 

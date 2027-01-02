@@ -107,6 +107,7 @@
                 <button type="button" class="auth-tab" id="reportTabQuery" role="tab" aria-selected="false" aria-controls="reportQueryView" data-report-tab="query">查询进度</button>
                 <button type="button" class="auth-tab" id="reportTabMine" role="tab" aria-selected="false" aria-controls="reportMineView" data-report-tab="mine">我的举报</button>
                 <button type="button" class="auth-tab" id="reportTabAdmin" role="tab" aria-selected="false" aria-controls="reportAdminView" data-report-tab="admin" hidden>举报受理</button>
+                <button type="button" class="auth-tab" id="reportTabAll" role="tab" aria-selected="false" aria-controls="reportAllView" data-report-tab="all" hidden>所有举报</button>
               </div>
 
               <div id="reportSubmitView">
@@ -376,6 +377,49 @@
 
                 <p class="report-mine-empty" id="adminReportEmpty" hidden>当前没有需要处理的举报。</p>
                 <div class="admin-reports" id="adminReportList" hidden></div>
+              </div>
+
+              <div id="reportAllView" hidden>
+                <div class="auth-head">
+                  <div>
+                    <p class="auth-kicker">ALL_REPORTS // 所有举报</p>
+                    <h2>所有举报</h2>
+                    <p class="auth-sub">仅 5 级权限可见。举报人和被举报人可以点击进入主页。</p>
+                  </div>
+                  <span class="auth-step" aria-hidden="true">ALL</span>
+                </div>
+
+                <div class="report-admin-tabs" id="allReportTabs" role="tablist" aria-label="所有举报分类">
+                  <button type="button" class="report-admin-tab is-active" role="tab" aria-selected="true" data-all-report-tab="pending">
+                    未处理
+                    <span class="report-admin-tab-count" id="allReportPendingCount">0</span>
+                  </button>
+                  <button type="button" class="report-admin-tab" role="tab" aria-selected="false" data-all-report-tab="processing">
+                    处理中
+                    <span class="report-admin-tab-count" id="allReportProcessingCount">0</span>
+                  </button>
+                  <button type="button" class="report-admin-tab" role="tab" aria-selected="false" data-all-report-tab="finalized">
+                    处理完毕和驳回
+                    <span class="report-admin-tab-count" id="allReportFinalizedCount">0</span>
+                  </button>
+                </div>
+
+                <div class="admin-reports-bar">
+                  <span class="admin-reports-count" id="allReportCount">—</span>
+                  <button type="button" class="btn btn-outline admin-refresh" id="allReportRefresh">刷新</button>
+                </div>
+
+                <div class="form-alert report-alert" id="allReportAlert" role="alert" hidden>
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.7" stroke="currentColor" stroke-width="1.7"/>
+                    <path d="M12 7.6v5.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                    <circle cx="12" cy="16.3" r="1.05" fill="currentColor"/>
+                  </svg>
+                  <span id="allReportAlertText"></span>
+                </div>
+
+                <p class="report-mine-empty" id="allReportEmpty" hidden>当前没有举报记录。</p>
+                <div class="admin-reports" id="allReportList" hidden></div>
               </div>
             </section>
           </div>

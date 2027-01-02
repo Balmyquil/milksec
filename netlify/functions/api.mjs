@@ -968,12 +968,45 @@ function adminPendingReportFromRow(row) {
   };
 }
 
+function allReportFromRow(row) {
+  return {
+    ...reportFromRow(row),
+    reporter: {
+      id: row.reporter_id == null ? null : String(row.reporter_id),
+      uid: row.reporter_uid == null ? null : String(row.reporter_uid),
+      username: row.reporter_username == null ? "" : String(row.reporter_username),
+      displayName:
+        row.reporter_display_name == null ? "" : String(row.reporter_display_name),
+    },
+    reported: {
+      id: row.reported_id == null ? null : String(row.reported_id),
+      uid: row.reported_uid == null ? null : String(row.reported_uid),
+      username: row.reported_username == null ? "" : String(row.reported_username),
+      displayName:
+        row.reported_display_name == null ? "" : String(row.reported_display_name),
+    },
+  };
+}
+
 async function adminPendingReports(request) {
   const admin = await requireAdmin(request);
   const result = await rpc("admin_pending_reports", { p_user_id: admin.id });
   if (!result.ok) must(result, "admin pending reports");
   const rows = Array.isArray(result.data) ? result.data : [];
   return json({ reports: rows.map(adminPendingReportFromRow) }, 200);
+}
+
+async function allReports(request) {
+  const user = await requireRoleLevel(request, 5, "需要 5 级权限。");
+  const result = await rpc("admin_all_reports", { p_user_id: user.id });
+  if (!result.ok) {
+    if (result.data && result.data.code === "P0001") {
+      throw new ApiError(403, String(result.data.message || "需要 5 级权限。"), "FORBIDDEN");
+    }
+    must(result, "read all reports");
+  }
+  const rows = Array.isArray(result.data) ? result.data : [];
+  return json({ reports: rows.map(allReportFromRow) }, 200);
 }
 
 function adminHandlerName(admin) {
@@ -1408,6 +1441,12 @@ async function handleRequest(request) {
         throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
       }
       return await adminPendingReports(request);
+    }
+    if (route === "all-reports") {
+      if (method !== "GET" && method !== "HEAD") {
+        throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      }
+      return await allReports(request);
     }
     if (route === "admin-clear-profile") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
