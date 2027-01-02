@@ -50,6 +50,23 @@ const AVATAR_TYPES = {
   "image/gif": "gif",
   "image/avif": "avif",
 };
+const ROLE_DEFINITIONS = [
+  { level: 0, key: "guest", label: "游客" },
+  { level: 1, key: "member", label: "成员" },
+  { level: 2, key: "helper", label: "帮助员" },
+  { level: 3, key: "admin", label: "管理员" },
+  { level: 4, key: "hadmin", label: "高管" },
+  { level: 5, key: "madmin", label: "主管" },
+];
+const ROLE_ALIASES = new Map([
+  ["游客", 0], ["guest", 0], ["0", 0],
+  ["成员", 1], ["member", 1], ["1", 1],
+  ["helper", 2], ["帮助员", 2], ["2", 2],
+  ["admin", 3], ["管理员", 3], ["3", 3],
+  ["hadmin", 4], ["高管", 4], ["4", 4],
+  ["madmin", 5], ["主管", 5], ["5", 5],
+]);
+const CDK_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 // Netlify 走 process.env；Cloudflare Pages Functions 通过 createApiHandler(env) 注入。
 let runtimeEnv = null;
@@ -304,15 +321,25 @@ function reportFromRow(row) {
   };
 }
 
-function roleFromRow(row) {
-  const raw = row && typeof row.role === "string" ? row.role : "";
-  const role = Array.from(raw.replace(/\s+/g, " ").trim()).slice(0, 24).join("");
-  return role || "游客";
+function parseRoleLevel(value) {
+  if (typeof value === "number" && Number.isInteger(value)) {
+    return value >= 0 && value <= 5 ? value : 0;
+  }
+  const raw = String(value == null ? "" : value).trim().toLowerCase();
+  if (/^[0-5]$/.test(raw)) return Number(raw);
+  return ROLE_ALIASES.has(raw) ? ROLE_ALIASES.get(raw) : 0;
 }
 
-function isAdminRole(value) {
-  const role = String(value || "").trim().toLowerCase();
-  return role === "admin" || role === "管理员";
+function roleDefinition(value) {
+  return ROLE_DEFINITIONS[parseRoleLevel(value)];
+}
+
+function roleFromRow(row) {
+  return roleDefinition(row && row.role).label;
+}
+
+function roleLevelFromRow(row) {
+  return parseRoleLevel(row && row.role);
 }
 
 function activeBanUntil(row) {
@@ -341,7 +368,7 @@ function displayNameFromRow(row) {
 }
 
 function userFromRow(row, role) {
-  const normalizedRole = roleFromRow({ role });
+  const info = roleDefinition(role);
   return {
     id: String(row.id),
     uid: row.uid == null ? null : String(row.uid),
@@ -349,8 +376,11 @@ function userFromRow(row, role) {
     displayName: displayNameFromRow(row),
     avatarUrl: avatarUrlFromRow(row),
     bio: row.bio ? String(row.bio) : "",
-    role: normalizedRole,
-    isAdmin: isAdminRole(normalizedRole),
+    role: info.label,
+    roleLevel: info.level,
+    roleKey: info.key,
+    isAdmin: info.level >= 3,
+    canCreateCdk: info.level >= 2,
     createdAt: row.created_at || null,
     lastLoginAt: row.last_login_at || row.created_at || null,
   };
@@ -400,7 +430,7 @@ async function loadRole(userId) {
     `user_roles?user_id=eq.${encodeFilterValue(safeUserId)}&select=role&limit=1`
   );
   const rows = must(result, "read role");
-  return roleFromRow(Array.isArray(rows) ? rows[0] : null);
+  return roleLevelFromRow(Array.isArray(rows) ? rows[0] : null);
 }
 
 function hashToken(token) {
@@ -752,17 +782,20 @@ async function updateProfile(request) {
     console.error("[MilkSec API] update profile returned an unexpected payload");
     throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
   }
-  return json({ user: userFromRow(row, user.role) }, 200);
+  return json({ user: userFromRow(row, user.roleLevel) }, 200);
 }
 
 function memberFromRow(row, role) {
+  const info = roleDefinition(role);
   return {
     uid: row.uid == null ? null : String(row.uid),
     username: String(row.username),
     displayName: displayNameFromRow(row),
     avatarUrl: avatarUrlFromRow(row),
     bio: row.bio ? String(row.bio) : "",
-    role,
+    role: info.label,
+    roleLevel: info.level,
+    roleKey: info.key,
     createdAt: row.created_at || null,
   };
 }
@@ -786,13 +819,16 @@ async function memberProfile(request) {
 }
 
 function publicMemberOptionFromRow(row) {
+  const info = roleDefinition(row.role);
   return {
     id: String(row.id),
     uid: row.uid == null ? null : String(row.uid),
     username: String(row.username),
     displayName: displayNameFromRow(row),
     avatarUrl: avatarUrlFromRow(row),
-    role: roleFromRow(row),
+    role: info.label,
+    roleLevel: info.level,
+    roleKey: info.key,
   };
 }
 
@@ -814,25 +850,89 @@ async function searchMembers(request) {
   return json({ members: rows.map(publicMemberOptionFromRow) }, 200);
 }
 
-async function requireAdmin(request) {
+function generateCdkCode() {
+  const bytes = randomBytes(12);
+  let raw = "";
+  for (let i = 0; i < 12; i++) {
+    raw += CDK_ALPHABET[bytes[i] % CDK_ALPHABET.length];
+  }
+  return `MS-${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`;
+}
+
+async function redeemCdk(request) {
   const { user } = await getSessionUser(request);
   if (!user) {
     throw new ApiError(401, MESSAGES.unauthenticated, "UNAUTHENTICATED");
   }
-  if (!isAdminRole(user.role)) {
-    throw new ApiError(403, "需要管理员权限。", "FORBIDDEN");
+  const input = await readJson(request);
+  const code = typeof input.code === "string" ? input.code.trim() : "";
+  if (!code) {
+    throw new ApiError(400, "请输入 CDK。", "VALIDATION");
+  }
+  if ([...code].length > 64) {
+    throw new ApiError(400, "CDK 格式不正确。", "VALIDATION");
+  }
+  if (user.roleLevel !== 0) {
+    throw new ApiError(400, "当前账号不是游客，无需转正。", "VALIDATION");
+  }
+  const result = await rpc("redeem_cdk", { p_code: code, p_user_id: user.id });
+  if (!result.ok) {
+    if (result.data && result.data.code === "P0001") {
+      throw new ApiError(400, String(result.data.message || "CDK 无效或已经被使用。"), "VALIDATION");
+    }
+    must(result, "redeem cdk");
+  }
+  const account = await loadAccountById(user.id);
+  const role = await loadRole(account.id);
+  return json({ user: userFromRow(account, role) }, 200);
+}
+
+async function createCdk(request) {
+  const user = await requireRoleLevel(request, 2, "需要 2 级或以上权限。");
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = generateCdkCode();
+    const result = await rpc("create_cdk", { p_created_by: user.id, p_code: code });
+    if (result.ok) {
+      return json({ code }, 201);
+    }
+    const dbCode = result.data && result.data.code;
+    const dbMessage = result.data && result.data.message;
+    if (dbCode === "P0001") {
+      const message = String(dbMessage || "CDK 创建失败。");
+      if (message.includes("冲突")) continue;
+      throw new ApiError(403, message, "FORBIDDEN");
+    }
+    must(result, "create cdk");
+  }
+  throw new ApiError(503, "CDK 生成失败，请稍后重试。", "SERVICE_UNAVAILABLE");
+}
+
+async function requireRoleLevel(request, minLevel, message) {
+  const { user } = await getSessionUser(request);
+  if (!user) {
+    throw new ApiError(401, MESSAGES.unauthenticated, "UNAUTHENTICATED");
+  }
+  if (user.roleLevel < minLevel) {
+    throw new ApiError(403, message, "FORBIDDEN");
   }
   return user;
 }
 
+async function requireAdmin(request) {
+  return await requireRoleLevel(request, 3, "需要管理员权限。");
+}
+
 function adminAccountFromRow(row) {
+  const info = roleDefinition(row.role);
   return {
     id: String(row.id),
     uid: row.uid == null ? null : String(row.uid),
     username: String(row.username),
     displayName: displayNameFromRow(row),
     avatarUrl: avatarUrlFromRow(row),
-    role: roleFromRow(row),
+    role: info.label,
+    roleLevel: info.level,
+    roleKey: info.key,
     bannedUntil: activeBanUntil(row),
     isBanned: isBannedRow(row),
     createdAt: row.created_at || null,
@@ -863,6 +963,7 @@ function adminPendingReportFromRow(row) {
       : String(row.reported_display_name),
     reportedUid: row.reported_uid == null ? null : String(row.reported_uid),
     reportedRole: roleFromRow({ role: row.reported_role }),
+    reportedRoleLevel: roleLevelFromRow({ role: row.reported_role }),
   };
 }
 
@@ -1220,7 +1321,7 @@ async function updateAvatar(request) {
   }
 
   await deleteAvatarObject(user.avatarUrl);
-  return json({ user: userFromRow(row, user.role) }, 200);
+  return json({ user: userFromRow(row, user.roleLevel) }, 200);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1317,6 +1418,14 @@ async function handleRequest(request) {
     if (route === "admin-finalize-report") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
       return await adminFinalizeReport(request);
+    }
+    if (route === "redeem-cdk") {
+      if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      return await redeemCdk(request);
+    }
+    if (route === "create-cdk") {
+      if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      return await createCdk(request);
     }
     if (route === "avatar") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");

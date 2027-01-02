@@ -44,6 +44,17 @@
     adminBanSubmit: document.getElementById("adminBanSubmit"),
     adminBanStatus: document.getElementById("adminBanStatus"),
     adminBanResult: document.getElementById("adminBanResult"),
+    redeemCard: document.getElementById("redeemCard"),
+    redeemForm: document.getElementById("redeemForm"),
+    redeemCodeInput: document.getElementById("redeemCodeInput"),
+    redeemSubmit: document.getElementById("redeemSubmit"),
+    redeemStatus: document.getElementById("redeemStatus"),
+    cdkCreateCard: document.getElementById("cdkCreateCard"),
+    createCdkButton: document.getElementById("createCdkButton"),
+    cdkCreateResult: document.getElementById("cdkCreateResult"),
+    cdkCodeText: document.getElementById("cdkCodeText"),
+    copyCdkButton: document.getElementById("copyCdkButton"),
+    cdkCreateStatus: document.getElementById("cdkCreateStatus"),
     toast: document.getElementById("toast"),
   };
 
@@ -51,6 +62,7 @@
     account: null,
     checking: false,
     loggingOut: false,
+    cdkBusy: false,
   };
 
   let toastTimer = null;
@@ -136,8 +148,24 @@
   function applyAccount(account) {
     state.account = account;
     const label = displayLabel(account);
+    const roleLevel = Number(account.roleLevel);
     if (el.adminPanel) el.adminPanel.hidden = !(account && account.isAdmin);
     if (!account || !account.isAdmin) clearAdminUi();
+    if (el.redeemCard) el.redeemCard.hidden = roleLevel !== 0;
+    if (roleLevel !== 0) {
+      if (el.redeemForm) el.redeemForm.reset();
+      setAdminStatus(el.redeemStatus, "", "");
+      setFormBusy(el.redeemForm, false);
+      if (el.redeemSubmit) el.redeemSubmit.textContent = "转正";
+    }
+    if (el.cdkCreateCard) el.cdkCreateCard.hidden = !(roleLevel >= 2);
+    if (roleLevel < 2) {
+      state.cdkBusy = false;
+      if (el.cdkCreateResult) el.cdkCreateResult.hidden = true;
+      if (el.cdkCodeText) el.cdkCodeText.textContent = "";
+      setAdminStatus(el.cdkCreateStatus, "", "");
+      if (el.createCdkButton) el.createCdkButton.disabled = false;
+    }
     const profileHref = account.uid ? "/" + encodeURIComponent(account.uid) : "app.html";
     el.consoleName.textContent = label;
     if (el.consoleIdentityName) el.consoleIdentityName.textContent = label;
@@ -481,6 +509,92 @@
       });
   }
 
+  function handleRedeemCdk(event) {
+    event.preventDefault();
+    if (state.cdkBusy) return;
+    if (typeof AuthAPI === "undefined" || typeof AuthAPI.redeemCdk !== "function") {
+      setAdminStatus(el.redeemStatus, "CDK 功能还没有加载好，请刷新页面后再试。", "error");
+      return;
+    }
+    const code = el.redeemCodeInput.value.trim();
+    if (!code) {
+      setAdminStatus(el.redeemStatus, "请输入 CDK。", "error");
+      el.redeemCodeInput.focus();
+      return;
+    }
+    state.cdkBusy = true;
+    setFormBusy(el.redeemForm, true);
+    if (el.redeemSubmit) el.redeemSubmit.textContent = "正在核验…";
+    setAdminStatus(el.redeemStatus, "正在核验 CDK…", "");
+    Promise.resolve(AuthAPI.redeemCdk(code))
+      .then(function (user) {
+        markServiceOnline();
+        state.cdkBusy = false;
+        setFormBusy(el.redeemForm, false);
+        if (el.redeemSubmit) el.redeemSubmit.textContent = "转正";
+        showToast("转正成功，你已成为成员。", "success");
+        if (user) applyAccount(user);
+      })
+      .catch(function (error) {
+        state.cdkBusy = false;
+        setFormBusy(el.redeemForm, false);
+        if (el.redeemSubmit) el.redeemSubmit.textContent = "转正";
+        if (error && error.code === "UNAUTHENTICATED") {
+          window.location.replace("login.html?next=app.html");
+          return;
+        }
+        const message = error && error.message ? error.message : "CDK 兑换失败，请稍后重试。";
+        if (message && message.indexOf("服务") !== -1) markServiceIssue(message);
+        setAdminStatus(el.redeemStatus, message, "error");
+      });
+  }
+
+  function handleCreateCdk() {
+    if (state.cdkBusy) return;
+    if (typeof AuthAPI === "undefined" || typeof AuthAPI.createCdk !== "function") {
+      setAdminStatus(el.cdkCreateStatus, "CDK 功能还没有加载好，请刷新页面后再试。", "error");
+      return;
+    }
+    state.cdkBusy = true;
+    el.createCdkButton.disabled = true;
+    el.createCdkButton.textContent = "正在生成…";
+    setAdminStatus(el.cdkCreateStatus, "正在生成 CDK…", "");
+    Promise.resolve(AuthAPI.createCdk())
+      .then(function (code) {
+        markServiceOnline();
+        state.cdkBusy = false;
+        el.createCdkButton.disabled = false;
+        el.createCdkButton.textContent = "新建 CDK";
+        el.cdkCodeText.textContent = code || "";
+        el.cdkCreateResult.hidden = !code;
+        setAdminStatus(el.cdkCreateStatus, "新的 CDK 已生成，请复制保存。", "success");
+        showToast("CDK 已生成。", "success");
+      })
+      .catch(function (error) {
+        state.cdkBusy = false;
+        el.createCdkButton.disabled = false;
+        el.createCdkButton.textContent = "新建 CDK";
+        if (error && error.code === "UNAUTHENTICATED") {
+          window.location.replace("login.html?next=app.html");
+          return;
+        }
+        const message = error && error.message ? error.message : "CDK 生成失败，请稍后重试。";
+        setAdminStatus(el.cdkCreateStatus, message, "error");
+      });
+  }
+
+  function handleCopyCdk() {
+    const code = el.cdkCodeText ? el.cdkCodeText.textContent.trim() : "";
+    if (!code) return;
+    copyText(code)
+      .then(function () {
+        showToast("CDK 已复制。", "success");
+      })
+      .catch(function () {
+        showToast("复制失败，请手动选择 CDK。", "error");
+      });
+  }
+
   function bindEvents() {
     el.consoleRetry.addEventListener("click", checkSession);
     el.navLogout.addEventListener("click", handleLogout);
@@ -489,6 +603,9 @@
     if (el.adminSearchForm) el.adminSearchForm.addEventListener("submit", handleAdminSearch);
     if (el.adminRegisterForm) el.adminRegisterForm.addEventListener("submit", handleAdminRegister);
     if (el.adminBanForm) el.adminBanForm.addEventListener("submit", handleAdminBan);
+    if (el.redeemForm) el.redeemForm.addEventListener("submit", handleRedeemCdk);
+    if (el.createCdkButton) el.createCdkButton.addEventListener("click", handleCreateCdk);
+    if (el.copyCdkButton) el.copyCdkButton.addEventListener("click", handleCopyCdk);
     window.addEventListener(
       "scroll",
       function () {

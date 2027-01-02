@@ -190,6 +190,19 @@
     return data.report;
   }
 
+  async function redeemCdk(code) {
+    const data = await request("/redeem-cdk", {
+      method: "POST",
+      body: { code },
+    });
+    return data.user;
+  }
+
+  async function createCdk() {
+    const data = await request("/create-cdk", { method: "POST" });
+    return data.code;
+  }
+
   root.AuthAPI = Object.freeze({
     me,
     register,
@@ -209,6 +222,8 @@
     adminClearProfile,
     adminAcceptReport,
     adminFinalizeReport,
+    redeemCdk,
+    createCdk,
     ApiError,
   });
 })(typeof window !== "undefined" ? window : globalThis);

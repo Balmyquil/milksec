@@ -186,6 +186,40 @@
             </section>
           </div>
 
+          <section class="console-card cdk-card" id="redeemCard" hidden aria-labelledby="redeemTitle">
+            <div class="console-card-head">
+              <p class="console-kicker" id="redeemTitle">ACTIVATE / 账号转正</p>
+              <span class="auth-step" aria-hidden="true">CDK</span>
+            </div>
+            <p class="cdk-hint">输入有效 CDK，将当前游客账号转为成员。每个 CDK 只能使用一次。</p>
+            <form class="admin-form cdk-form" id="redeemForm" autocomplete="off">
+              <div class="field">
+                <label for="redeemCodeInput">CDK</label>
+                <div class="admin-field-row">
+                  <input id="redeemCodeInput" name="code" type="text" maxlength="64" placeholder="输入 CDK" autocomplete="off" spellcheck="false">
+                  <button type="submit" class="btn btn-primary admin-submit" id="redeemSubmit">转正</button>
+                </div>
+              </div>
+            </form>
+            <div class="admin-status" id="redeemStatus" role="status" hidden></div>
+          </section>
+
+          <section class="console-card cdk-card" id="cdkCreateCard" hidden aria-labelledby="cdkCreateTitle">
+            <div class="console-card-head">
+              <p class="console-kicker" id="cdkCreateTitle">CDK_CONSOLE / CDK 管理</p>
+              <span class="auth-step" aria-hidden="true">2+</span>
+            </div>
+            <p class="cdk-hint">2 级及以上身份可以新建 CDK；CDK 被兑换后会立即从数据库删除。</p>
+            <div class="cdk-create-actions">
+              <button type="button" class="btn btn-primary admin-submit" id="createCdkButton">新建 CDK</button>
+            </div>
+            <div class="cdk-result" id="cdkCreateResult" hidden>
+              <code class="cdk-code" id="cdkCodeText"></code>
+              <button type="button" class="btn btn-outline cdk-copy" id="copyCdkButton">复制</button>
+            </div>
+            <div class="admin-status" id="cdkCreateStatus" role="status" hidden></div>
+          </section>
+
           <section class="admin-panel" id="adminPanel" hidden aria-labelledby="adminTitle">
             <header class="admin-head">
               <div>
