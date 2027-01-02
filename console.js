@@ -166,7 +166,7 @@
       setAdminStatus(el.cdkCreateStatus, "", "");
       if (el.createCdkButton) el.createCdkButton.disabled = false;
     }
-    const profileHref = account.uid ? "/" + encodeURIComponent(account.uid) : "app.html";
+    const profileHref = account.uid ? "/" + encodeURIComponent(account.uid) : "index.html";
     el.consoleName.textContent = label;
     if (el.consoleIdentityName) el.consoleIdentityName.textContent = label;
     applyAvatarVisual(el.avatarEditButton, label, account.avatarUrl);
@@ -226,7 +226,7 @@
     Promise.resolve(AuthAPI.me())
       .then(function (account) {
         if (!account) {
-          window.location.replace("login.html?next=app.html");
+          window.location.replace("login.html?next=index.html");
           return;
         }
         markServiceOnline();
@@ -540,7 +540,7 @@
         setFormBusy(el.redeemForm, false);
         if (el.redeemSubmit) el.redeemSubmit.textContent = "转正";
         if (error && error.code === "UNAUTHENTICATED") {
-          window.location.replace("login.html?next=app.html");
+          window.location.replace("login.html?next=index.html");
           return;
         }
         const message = error && error.message ? error.message : "CDK 兑换失败，请稍后重试。";
@@ -575,7 +575,7 @@
         el.createCdkButton.disabled = false;
         el.createCdkButton.textContent = "新建 CDK";
         if (error && error.code === "UNAUTHENTICATED") {
-          window.location.replace("login.html?next=app.html");
+          window.location.replace("login.html?next=index.html");
           return;
         }
         const message = error && error.message ? error.message : "CDK 生成失败，请稍后重试。";

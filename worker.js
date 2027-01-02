@@ -10,7 +10,7 @@ function scriptJson(value) {
 }
 
 async function loadAppTemplate(request, env) {
-  for (const assetPath of ["/app", "/app.html"]) {
+  for (const assetPath of ["/index.html"]) {
     const response = await env.ASSETS.fetch(
       new Request(new URL(assetPath, request.url).toString(), {
         method: "GET",
@@ -32,7 +32,7 @@ async function renderAppPage(request, env) {
 
   if (meResponse.status === 401) {
     return Response.redirect(
-      new URL("/login.html?next=app.html", request.url).toString(),
+      new URL("/login.html?next=index.html", request.url).toString(),
       302
     );
   }
@@ -92,7 +92,12 @@ async function renderMemberPage(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === "/app" || url.pathname === "/app.html") {
+    if (
+      url.pathname === "/" ||
+      url.pathname === "/index.html" ||
+      url.pathname === "/app" ||
+      url.pathname === "/app.html"
+    ) {
       return renderAppPage(request, env);
     }
     if (/^\/[1-9][0-9]{0,18}\/?$/.test(url.pathname)) {

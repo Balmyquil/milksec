@@ -5,7 +5,7 @@
   const USERNAME_MAX = 24;
   const PASSWORD_MIN = 6;
   const PASSWORD_MAX = 64;
-  const ALLOWED_NEXT = ["app.html", "report.html", "index.html"];
+  const ALLOWED_NEXT = ["index.html", "report.html", "introduce.html"];
 
   const MODE_COPY = {
     login: {
@@ -28,7 +28,7 @@
 
   const params = new URLSearchParams(window.location.search);
   const nextParam = params.get("next");
-  const targetUrl = ALLOWED_NEXT.includes(nextParam) ? nextParam : "app.html";
+  const targetUrl = ALLOWED_NEXT.includes(nextParam) ? nextParam : "index.html";
 
   const el = {
     topbar: document.getElementById("topbar"),

@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MilkSec // OS&PL · 操作系统与编程语言</title>
+  <meta name="description" content="MilkSec 是一个围绕操作系统（OS）与编程语言（PL）的开放技术社区：从 Linux、Windows 到 C++、Python、Java，再到 OS Plus 与设计自己的 PL。">
+  <meta name="theme-color" content="#03090c">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="api.js" defer></script>
+  <script src="profile.js" defer></script>
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#about">跳到正文</a>
+
+  <div class="scene" aria-hidden="true">
+    <div class="scanlines"></div>
+    <span class="glow-orb orb-a"></span>
+    <span class="glow-orb orb-b"></span>
+    <div class="data-rain data-rain-a">4f 1a c0 ff 7b 2e 91 d4 0a 6c e8 3f 55 b1 0d aa 72 f9 43 1c 8e b6 20 de 63 9a f0 47 11 c5 3b 0e 97 6a 5c d2 84 2b e1 76 9d 04 f3 58 c9 31 a7 4e 62 bd 15 88 06 3a e5 70 9c 12 f8 27</div>
+    <div class="data-rain data-rain-b">c3 09 5e a1 f7 3d 82 6b 14 d9 e0 4a 77 2c b5 98 36 1f 60 ea c8 05 93 4d b0 7a 21 ff 5a d6 8c 13 7e 42 0b f4 a9 35 cb e2 69 1d 86 50 bc 07 9f 3c 71 da 26 4b e6 08</div>
+  </div>
+
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#top" aria-label="MilkSec 首页">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <span class="brand-text">
+          <strong>MilkSec<span class="brand-cursor" aria-hidden="true">_</span></strong>
+          <small>OS & PL</small>
+        </span>
+      </a>
+
+      <nav class="nav" aria-label="主导航">
+        <div class="nav-links">
+          <a href="#about">关于</a>
+          <a href="#operations">行动</a>
+          <a href="#rules">准则</a>
+        </div>
+        <a class="nav-link nav-report" href="report.html">成员作风举报</a>
+        <div class="nav-guest" id="navGuest">
+          <a class="nav-link" href="login.html">登录</a>
+          <a class="nav-link nav-cta" href="login.html?mode=register">加入我们</a>
+        </div>
+        <div class="nav-user" id="navUser" hidden>
+          <a class="nav-link nav-console-link" href="index.html">主界面</a>
+          <button type="button" class="nav-user-chip" id="navUserChip" title="修改昵称和头像">
+            <span class="nav-avatar" id="navAvatar" aria-hidden="true">M</span>
+            <span class="nav-username" id="navUsername"></span>
+          </button>
+          <button type="button" class="nav-link nav-logout" id="navLogout">退出</button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap">
+      <section class="hero" id="top" aria-labelledby="hero-title">
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <div class="hero-top">
+              <p class="eyebrow">
+                <span class="eyebrow-dot" aria-hidden="true"></span>
+                <span id="eyebrowText">SYSTEM ONLINE · 成员终端在线</span>
+              </p>
+
+              <div class="hero-emblem" aria-hidden="true">
+                <span class="emblem-core">
+                  <svg viewBox="0 0 48 48" fill="none">
+                    <defs>
+                      <linearGradient id="emblem-grad" x1="8" y1="7" x2="40" y2="42" gradientUnits="userSpaceOnUse">
+                        <stop stop-color="#ddfff3"/>
+                        <stop offset=".5" stop-color="#67ffc3"/>
+                        <stop offset="1" stop-color="#49d8ff"/>
+                      </linearGradient>
+                    </defs>
+                    <path d="M24 5.2 39.6 11v12.1c0 8.8-6.1 15.9-15.6 18.9C14.5 39 8.4 31.9 8.4 23.1V11L24 5.2Z" stroke="url(#emblem-grad)" stroke-width="1.7" stroke-linejoin="round"/>
+                    <path d="m16.6 19.6 5.5 4.3-5.5 4.3M24.6 28.2h7.1" stroke="url(#emblem-grad)" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"/>
+                  </svg>
+                </span>
+                <span class="emblem-chip">OPEN</span>
+              </div>
+            </div>
+
+            <p class="hero-overline"><span>//</span> MILKSEC · OS & PL</p>
+            <h1 class="hero-title" id="hero-title">把好奇心，<br><span class="headline-accent">变成防线</span><span class="headline-dot" aria-hidden="true">.</span></h1>
+            <p class="hero-lede" id="heroLede">MilkSec 是一个围绕 OS&PL 的开放技术社区：操作系统（OS）与编程语言（PL）。从 Linux、Windows 的内部机制到语言设计与实现，一起学习、动手和交流；我们也鼓励成员在游戏中互相帮助。保持好奇，也守住边界。</p>
+
+            <div class="console-line" aria-live="polite">
+              <span class="console-mark" aria-hidden="true">&gt;</span>
+              <span class="console-text"><span id="heroHello">guest@milksec:~$ </span><span class="console-cmd" id="heroName">login --member</span><span class="console-caret" aria-hidden="true"></span></span>
+            </div>
+
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="login.html">
+                <span>成员登录</span>
+                <svg class="arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M5 12h13.5M13 6.5l5.5 5.5L13 17.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </a>
+              <a class="btn btn-outline" href="report.html"><span>成员作风举报</span></a>
+            </div>
+
+            <div class="tag-row" aria-label="研究标签">
+              <span class="tag">#OS</span>
+              <span class="tag">#Linux</span>
+              <span class="tag">#Windows</span>
+              <span class="tag">#PL</span>
+              <span class="tag">#Programming</span>
+            </div>
+
+            <div class="hero-coords" aria-hidden="true">
+              <span>EST. 2027</span>
+              <span>OPEN COMMUNITY</span>
+              <span>ETHICAL ONLY</span>
+            </div>
+          </div>
+
+          <div class="hero-terminal" aria-hidden="true">
+            <div class="term-bar">
+              <div class="term-dots"><span></span><span></span><span></span></div>
+              <span class="term-title">milksec@org :: mission_control</span>
+              <span class="term-state">ONLINE</span>
+            </div>
+            <div class="hero-terminal-body">
+              <p><span class="term-prompt">$</span> whoami</p>
+              <p class="term-out">milksec // os &amp; pl</p>
+              <p><span class="term-prompt">$</span> cat ./mission.txt</p>
+              <p class="term-out">understand systems.<br>design languages.<br>stay curious. stay ethical.</p>
+              <p><span class="term-prompt">$</span> ls ./activities</p>
+              <p class="term-out">os/&nbsp;&nbsp;pl/&nbsp;&nbsp;linux/&nbsp;&nbsp;windows/</p>
+              <p><span class="term-prompt">$</span> ./join --member<span class="console-caret"></span></p>
+            </div>
+            <div class="hero-terminal-foot"><span>STATUS</span> <span id="heroTerminalStatus">OPEN FOR CURIOUS MINDS</span></div>
+          </div>
+        </div>
+
+        <div class="protocol" aria-label="接入流程">
+          <div class="protocol-item">
+            <span class="protocol-num">01</span>
+            <span class="protocol-copy"><strong>登记</strong><span>创建一个成员代号</span></span>
+          </div>
+          <div class="protocol-item">
+            <span class="protocol-num">02</span>
+            <span class="protocol-copy"><strong>认证</strong><span>校验代号与口令</span></span>
+          </div>
+          <div class="protocol-item">
+            <span class="protocol-num">03</span>
+            <span class="protocol-copy"><strong>接入</strong><span>进入成员终端</span></span>
+          </div>
+          <a class="protocol-cta" href="login.html">成员登录 <span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+    </div>
+
+    <div class="wrap">
+      <section class="section" id="about" aria-labelledby="about-title">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">01 / WHO WE ARE</p>
+            <h2 id="about-title">不是黑客神话，<br>是一群认真折腾的人。</h2>
+          </div>
+          <p class="section-lead">MilkSec 是一个围绕 OS 与 PL 的开放技术社区：从操作系统的分支，到编程语言的选择，再走向 OS Plus 与设计自己的 PL。</p>
+        </div>
+
+        <div class="tech-trees">
+          <article class="tech-tree" aria-labelledby="tree-os-title">
+            <div class="tech-tree-head">
+              <p class="console-kicker">TREE_01 / OPERATING SYSTEM</p>
+              <h3 id="tree-os-title">OS <span>操作系统</span></h3>
+            </div>
+            <div class="tree-diagram">
+              <div class="tree-root">OS</div>
+              <div class="tree-stem" aria-hidden="true"></div>
+              <div class="tree-branches tree-cols-2">
+                <div class="tree-branch">
+                  <div class="tree-node">Linux</div>
+                  <div class="tree-stem" aria-hidden="true"></div>
+                  <div class="tree-scroll" tabindex="0" aria-label="Linux 发行版示例">
+                    <div class="tree-children tree-cols-many">
+                      <span class="tree-leaf">Debian</span>
+                      <span class="tree-leaf">Deepin</span>
+                      <span class="tree-leaf">Ubuntu</span>
+                      <span class="tree-leaf">Linux Mint</span>
+                      <span class="tree-leaf">Fedora</span>
+                      <span class="tree-leaf">Arch Linux</span>
+                      <span class="tree-leaf">openSUSE</span>
+                      <span class="tree-leaf">Kali Linux</span>
+                      <span class="tree-leaf">Manjaro</span>
+                      <span class="tree-leaf">CentOS</span>
+                      <span class="tree-leaf">Rocky Linux</span>
+                      <span class="tree-leaf">Gentoo</span>
+                      <span class="tree-leaf">更多发行版</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="tree-branch">
+                  <div class="tree-node">Windows</div>
+                  <div class="tree-stem" aria-hidden="true"></div>
+                  <div class="tree-scroll" tabindex="0" aria-label="Windows 内部机制示例">
+                    <div class="tree-children tree-cols-many">
+                      <span class="tree-leaf">WBM</span>
+                      <span class="tree-leaf">PE</span>
+                      <span class="tree-leaf">NT</span>
+                      <span class="tree-leaf">驱动模型</span>
+                      <span class="tree-leaf">内核对象</span>
+                      <span class="tree-leaf">注册表</span>
+                      <span class="tree-leaf">系统调用</span>
+                      <span class="tree-leaf">WMI</span>
+                      <span class="tree-leaf">Win32 API</span>
+                      <span class="tree-leaf">服务控制管理器</span>
+                      <span class="tree-leaf">句柄表</span>
+                      <span class="tree-leaf">更多机制</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="tree-bridge" aria-hidden="true"></div>
+              <div class="tree-goal"><span>NEXT</span>OS Plus</div>
+            </div>
+          </article>
+
+          <article class="tech-tree" aria-labelledby="tree-pl-title">
+            <div class="tech-tree-head">
+              <p class="console-kicker">TREE_02 / PROGRAMMING LANGUAGE</p>
+              <h3 id="tree-pl-title">PL <span>编程语言</span></h3>
+            </div>
+            <div class="tree-diagram">
+              <div class="tree-root">PL</div>
+              <div class="tree-stem" aria-hidden="true"></div>
+              <div class="tree-scroll tree-scroll-langs" tabindex="0" aria-label="编程语言示例">
+                <div class="tree-branches tree-cols-many">
+                  <div class="tree-branch">
+                    <div class="tree-node">C</div>
+                  </div>
+                  <div class="tree-branch">
+                    <div class="tree-node">C++</div>
+                  </div>
+                  <div class="tree-branch">
+                    <div class="tree-node">Python</div>
+                  </div>
+                  <div class="tree-branch">
+                    <div class="tree-node">Java</div>
+                  </div>
+                  <div class="tree-branch">
+                    <div class="tree-node">Rust</div>
+                  </div>
+                  <div class="tree-branch">
+                    <div class="tree-node">Go</div>
+                  </div>
+                  <div class="tree-branch">
+                    <div class="tree-node">JavaScript</div>
+                  </div>
+                  <div class="tree-branch">
+                    <div class="tree-node">TypeScript</div>
+                  </div>
+                  <div class="tree-branch">
+                    <div class="tree-node">C#</div>
+                  </div>
+                  <div class="tree-branch">
+                    <div class="tree-node">Kotlin</div>
+                  </div>
+                  <div class="tree-branch">
+                    <div class="tree-node">更多语言</div>
+                  </div>
+                </div>
+              </div>
+              <div class="tree-stem" aria-hidden="true"></div>
+              <div class="tree-scroll" tabindex="0" aria-label="PL 实现工具示例">
+                <div class="tree-children tree-cols-many">
+                  <span class="tree-leaf">编译器</span>
+                  <span class="tree-leaf">解析器</span>
+                  <span class="tree-leaf">解释器</span>
+                  <span class="tree-leaf">运行时</span>
+                  <span class="tree-leaf">类型系统</span>
+                  <span class="tree-leaf">标准库</span>
+                  <span class="tree-leaf">调试器</span>
+                  <span class="tree-leaf">更多工具</span>
+                </div>
+              </div>
+              <div class="tree-bridge" aria-hidden="true"></div>
+              <div class="tree-goal"><span>NEXT</span>设计自己的 PL</div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="section" id="operations" aria-labelledby="operations-title">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">02 / WHAT WE DO</p>
+            <h2 id="operations-title">我们在折腾什么。</h2>
+          </div>
+          <p class="section-lead">没有门票，也不要求你是所谓的大神。带上一个问题、一台电脑，就能从一道题或一次分享开始。</p>
+        </div>
+
+        <div class="ops-grid">
+          <article class="op-card">
+            <span class="op-num">01</span>
+            <div>
+              <h3>LINUX // 交流与互助</h3>
+              <p>发行版、命令行、服务器与桌面配置，分享踩坑记录，也帮彼此解决日常问题。</p>
+              <span class="op-meta">MODE: SHARE / HELP</span>
+            </div>
+          </article>
+          <article class="op-card">
+            <span class="op-num">02</span>
+            <div>
+              <h3>WINDOWS // 启动与内部</h3>
+              <p>从 WBM 到 PE、NT 与系统内部机制，一起查资料、做实验、拆解问题。</p>
+              <span class="op-meta">MODE: READ / LAB</span>
+            </div>
+          </article>
+          <article class="op-card">
+            <span class="op-num">03</span>
+            <div>
+              <h3>PL // 语言与运行时</h3>
+              <p>从 C++、Python、Java 出发，理解语法、类型系统、编译器和运行时。</p>
+              <span class="op-meta">MODE: LEARN / BUILD</span>
+            </div>
+          </article>
+          <article class="op-card">
+            <span class="op-num">04</span>
+            <div>
+              <h3>DESIGN // 设计自己的 PL</h3>
+              <p>从语法、类型到解释器与编译器，尝试设计并实现属于自己的编程语言。</p>
+              <span class="op-meta">MODE: DESIGN / IMPLEMENT</span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="section" id="rules" aria-labelledby="rules-title">
+        <div class="rules-panel">
+          <div class="rules-copy">
+            <p class="section-kicker">03 / RULES OF ENGAGEMENT</p>
+            <h2 id="rules-title">先守规矩，<br>再谈技术。</h2>
+            <p>技术没有善恶，但使用技术的人有边界。我们只研究、只演练、只披露，不越线。</p>
+            <a class="btn btn-outline" href="login.html">
+              <span>进入成员终端</span>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M5 12h13.5M13 6.5l5.5 5.5L13 17.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </a>
+          </div>
+
+          <ol class="rules-list">
+            <li class="rule">
+              <span class="rule-num">01</span>
+              <div><strong>只测试明确授权的目标</strong><span>没有许可，不碰真实系统与真实数据。</span></div>
+            </li>
+            <li class="rule">
+              <span class="rule-num">02</span>
+              <div><strong>不破坏、不牟利、不泄露</strong><span>把研究成果留在实验环境，把边界放在心上。</span></div>
+            </li>
+            <li class="rule">
+              <span class="rule-num">03</span>
+              <div><strong>发现问题，走负责任披露</strong><span>给修复留出时间，不拿漏洞做筹码。</span></div>
+            </li>
+            <li class="rule">
+              <span class="rule-num">04</span>
+              <div><strong>保持好奇，也尊重边界</strong><span>技术可以很酷，但酷不是越线的理由。</span></div>
+            </li>
+          </ol>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <div>
+          <strong>MilkSec</strong>
+          <span>OS & PL</span>
+        </div>
+      </div>
+      <p class="footer-motto">保持好奇 · 合法授权 · 负责任披露</p>
+      <p class="footer-copy">© 2027 MilkSec · Built for learning, not for breaking things.</p>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <noscript>
+    <div class="noscript">这个页面需要开启 JavaScript 才能注册、登录和提交举报。</div>
+  </noscript>
+</body>
+</html>
