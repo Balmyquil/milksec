@@ -31,6 +31,16 @@
           <small>OS & PL</small>
         </span>
       </a>
+      <div class="topbar-search" id="memberSearch">
+        <span class="topbar-search-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <circle cx="10.8" cy="10.8" r="6.2" stroke="currentColor" stroke-width="1.7"/>
+            <path d="m15.5 15.5 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <input id="memberSearchInput" type="search" placeholder="搜索成员：昵称 / UID / UUID / 用户名" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" aria-label="搜索成员" aria-autocomplete="list" aria-controls="memberSearchResults" aria-expanded="false">
+        <ul class="report-user-results topbar-search-results" id="memberSearchResults" role="listbox" aria-label="成员搜索结果" hidden></ul>
+      </div>
       <nav class="nav" aria-label="主导航">
         <a class="nav-link nav-report" href="report.html">成员作风举报</a>
         <div class="nav-user" id="navUser" hidden>

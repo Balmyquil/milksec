@@ -8,6 +8,9 @@
     navUserChip: document.getElementById("navUserChip"),
     navUsername: document.getElementById("navUsername"),
     navLogout: document.getElementById("navLogout"),
+    memberSearch: document.getElementById("memberSearch"),
+    memberSearchInput: document.getElementById("memberSearchInput"),
+    memberSearchResults: document.getElementById("memberSearchResults"),
     serviceBanner: document.getElementById("serviceBanner"),
     serviceBannerText: document.getElementById("serviceBannerText"),
     consoleLoading: document.getElementById("consoleLoading"),
@@ -63,6 +66,9 @@
     checking: false,
     loggingOut: false,
     cdkBusy: false,
+    memberSearchTimer: null,
+    memberSearchSeq: 0,
+    memberSearchResults: [],
   };
 
   let toastTimer = null;
@@ -595,6 +601,136 @@
       });
   }
 
+  function hideMemberSearchResults() {
+    if (!el.memberSearchResults || !el.memberSearchInput) return;
+    el.memberSearchResults.hidden = true;
+    el.memberSearchResults.replaceChildren();
+    el.memberSearchInput.setAttribute("aria-expanded", "false");
+  }
+
+  function showMemberSearchMessage(message) {
+    if (!el.memberSearchResults || !el.memberSearchInput) return;
+    const item = document.createElement("li");
+    item.className = "report-user-empty";
+    item.textContent = message;
+    el.memberSearchResults.replaceChildren(item);
+    el.memberSearchResults.hidden = false;
+    el.memberSearchInput.setAttribute("aria-expanded", "true");
+  }
+
+  function renderMemberSearchResults(members) {
+    if (!el.memberSearchResults) return;
+    if (!members.length) {
+      showMemberSearchMessage("没有找到匹配的成员。");
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    members.forEach(function (member) {
+      const item = document.createElement("li");
+      item.setAttribute("role", "option");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "report-user-option";
+      button.setAttribute("data-member-uid", member.uid || "");
+
+      const avatar = document.createElement("span");
+      avatar.className = "report-user-avatar";
+      avatar.setAttribute("aria-hidden", "true");
+      applyAvatarVisual(
+        avatar,
+        member.displayName || member.username || "M",
+        member.avatarUrl
+      );
+
+      const main = document.createElement("span");
+      main.className = "report-user-main";
+      const name = document.createElement("span");
+      name.className = "report-user-name";
+      name.textContent = member.displayName || member.username || "成员";
+      const meta = document.createElement("span");
+      meta.className = "report-user-meta";
+      meta.textContent =
+        "@" + member.username + " · UID " + (member.uid || "—");
+      main.append(name, meta);
+
+      const role = document.createElement("span");
+      role.className = "report-user-role";
+      role.textContent = member.role || "游客";
+
+      button.append(avatar, main, role);
+      item.appendChild(button);
+      fragment.appendChild(item);
+    });
+    el.memberSearchResults.replaceChildren(fragment);
+    el.memberSearchResults.hidden = false;
+    el.memberSearchInput.setAttribute("aria-expanded", "true");
+  }
+
+  function runMemberSearch(query) {
+    if (typeof AuthAPI === "undefined" || typeof AuthAPI.searchMembers !== "function") {
+      showMemberSearchMessage("成员搜索功能还没有加载好，请刷新页面后再试。");
+      return;
+    }
+    const seq = ++state.memberSearchSeq;
+    Promise.resolve(AuthAPI.searchMembers(query))
+      .then(function (members) {
+        if (seq !== state.memberSearchSeq) return;
+        state.memberSearchResults = Array.isArray(members) ? members : [];
+        renderMemberSearchResults(state.memberSearchResults);
+      })
+      .catch(function (error) {
+        if (seq !== state.memberSearchSeq) return;
+        state.memberSearchResults = [];
+        if (error && error.code === "UNAUTHENTICATED") {
+          window.location.replace("login.html?next=index.html");
+          return;
+        }
+        const message = error && error.message ? error.message : "搜索成员失败，请稍后重试。";
+        showMemberSearchMessage(message);
+      });
+  }
+
+  function handleMemberSearchInput() {
+    if (!el.memberSearchInput) return;
+    const query = el.memberSearchInput.value.trim();
+    window.clearTimeout(state.memberSearchTimer);
+    state.memberSearchSeq += 1;
+    if (!query) {
+      state.memberSearchResults = [];
+      hideMemberSearchResults();
+      return;
+    }
+    showMemberSearchMessage("正在搜索…");
+    state.memberSearchTimer = window.setTimeout(function () {
+      runMemberSearch(query);
+    }, 220);
+  }
+
+  function handleMemberSearchClick(event) {
+    const button = event.target.closest("[data-member-uid]");
+    if (!button) return;
+    const uid = button.getAttribute("data-member-uid");
+    if (!uid) return;
+    window.location.assign("/" + encodeURIComponent(uid));
+  }
+
+  function handleMemberSearchKeydown(event) {
+    const first = el.memberSearchResults.querySelector("[data-member-uid]");
+    if (event.key === "Escape") {
+      hideMemberSearchResults();
+      return;
+    }
+    if (event.key === "ArrowDown" && first) {
+      event.preventDefault();
+      first.focus();
+      return;
+    }
+    if (event.key === "Enter" && first && !el.memberSearchResults.hidden) {
+      event.preventDefault();
+      first.click();
+    }
+  }
+
   function bindEvents() {
     el.consoleRetry.addEventListener("click", checkSession);
     el.navLogout.addEventListener("click", handleLogout);
@@ -606,6 +742,20 @@
     if (el.redeemForm) el.redeemForm.addEventListener("submit", handleRedeemCdk);
     if (el.createCdkButton) el.createCdkButton.addEventListener("click", handleCreateCdk);
     if (el.copyCdkButton) el.copyCdkButton.addEventListener("click", handleCopyCdk);
+    if (el.memberSearch && el.memberSearchInput && el.memberSearchResults) {
+      el.memberSearchInput.addEventListener("input", handleMemberSearchInput);
+      el.memberSearchInput.addEventListener("keydown", handleMemberSearchKeydown);
+      el.memberSearchResults.addEventListener("click", handleMemberSearchClick);
+      el.memberSearchResults.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") {
+          hideMemberSearchResults();
+          el.memberSearchInput.focus();
+        }
+      });
+      document.addEventListener("click", function (event) {
+        if (!el.memberSearch.contains(event.target)) hideMemberSearchResults();
+      });
+    }
     window.addEventListener(
       "scroll",
       function () {
