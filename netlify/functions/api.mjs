@@ -380,7 +380,7 @@ function userFromRow(row, role) {
     roleLevel: info.level,
     roleKey: info.key,
     isAdmin: info.level >= 3,
-    canCreateCdk: info.level >= 2,
+    canCreateCdk: info.level >= 3,
     createdAt: row.created_at || null,
     lastLoginAt: row.last_login_at || row.created_at || null,
   };
@@ -888,7 +888,7 @@ async function redeemCdk(request) {
 }
 
 async function createCdk(request) {
-  const user = await requireRoleLevel(request, 2, "需要 2 级或以上权限。");
+  const user = await requireRoleLevel(request, 3, "需要管理员权限。");
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateCdkCode();
     const result = await rpc("create_cdk", { p_created_by: user.id, p_code: code });
@@ -905,6 +905,76 @@ async function createCdk(request) {
     must(result, "create cdk");
   }
   throw new ApiError(503, "CDK 生成失败，请稍后重试。", "SERVICE_UNAVAILABLE");
+}
+
+function apiKeyLimitsForLevel(level) {
+  if (level < 1) return { ds1: 0, s1: 0 };
+  if (level === 1) return { ds1: 1, s1: 0 };
+  if (level === 2) return { ds1: 2, s1: 0 };
+  return { ds1: 2, s1: 1 };
+}
+
+async function apiKeyGroupsForUser(user) {
+  const limits = apiKeyLimitsForLevel(user.roleLevel);
+  const result = await rest(
+    `api_key_assignments?user_id=eq.${encodeFilterValue(user.id)}&select=key,key_type,assigned_at&order=assigned_at.asc`
+  );
+  const rows = must(result, "read api key assignments");
+  const assignments = Array.isArray(rows) ? rows : [];
+  return ["ds1", "s1"].map(function (type) {
+    const limit = limits[type] || 0;
+    const keys = limit > 0
+      ? assignments
+          .filter(function (row) {
+            return String(row.key_type || "").toLowerCase() === type;
+          })
+          .map(function (row) {
+            return {
+              key: row.key == null ? "" : String(row.key),
+              assignedAt: row.assigned_at || null,
+            };
+          })
+      : [];
+    return { type, label: type.toUpperCase(), limit, keys };
+  });
+}
+
+async function getApiKeys(request) {
+  const { user } = await getSessionUser(request);
+  if (!user) {
+    throw new ApiError(401, MESSAGES.unauthenticated, "UNAUTHENTICATED");
+  }
+  return json(
+    { roleLevel: user.roleLevel, groups: await apiKeyGroupsForUser(user) },
+    200
+  );
+}
+
+async function claimApiKeys(request) {
+  const { user } = await getSessionUser(request);
+  if (!user) {
+    throw new ApiError(401, MESSAGES.unauthenticated, "UNAUTHENTICATED");
+  }
+  const input = await readJson(request);
+  const type = String(input.type || "").trim().toLowerCase();
+  if (type !== "ds1" && type !== "s1") {
+    throw new ApiError(400, "不支持的 API Key 类型。", "VALIDATION");
+  }
+  const limits = apiKeyLimitsForLevel(user.roleLevel);
+  if (!limits[type]) {
+    throw new ApiError(403, "当前身份不能获取这个类型的 API Key。", "FORBIDDEN");
+  }
+  const result = await rpc("claim_api_keys", {
+    p_user_id: user.id,
+    p_type: type,
+  });
+  if (!result.ok) {
+    if (result.data && result.data.code === "P0001") {
+      throw new ApiError(409, String(result.data.message || "API Key 申请失败。"), "API_KEY_UNAVAILABLE");
+    }
+    must(result, "claim api keys");
+  }
+  return json({ groups: await apiKeyGroupsForUser(user) }, 200);
 }
 
 async function requireRoleLevel(request, minLevel, message) {
@@ -1422,6 +1492,16 @@ async function handleRequest(request) {
     if (route === "redeem-cdk") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
       return await redeemCdk(request);
+    }
+    if (route === "api-keys") {
+      if (method !== "GET" && method !== "HEAD") {
+        throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      }
+      return await getApiKeys(request);
+    }
+    if (route === "claim-api-keys") {
+      if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      return await claimApiKeys(request);
     }
     if (route === "create-cdk") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
