@@ -203,19 +203,6 @@
     return data.code;
   }
 
-  async function getApiKeys() {
-    const data = await request("/api-keys");
-    return Array.isArray(data.groups) ? data.groups : [];
-  }
-
-  async function claimApiKeys(type) {
-    const data = await request("/claim-api-keys", {
-      method: "POST",
-      body: { type },
-    });
-    return Array.isArray(data.groups) ? data.groups : [];
-  }
-
   root.AuthAPI = Object.freeze({
     me,
     register,
@@ -237,8 +224,6 @@
     adminFinalizeReport,
     redeemCdk,
     createCdk,
-    getApiKeys,
-    claimApiKeys,
     ApiError,
   });
 })(typeof window !== "undefined" ? window : globalThis);

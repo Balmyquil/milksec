@@ -15,10 +15,6 @@
     consoleErrorText: document.getElementById("consoleErrorText"),
     consoleRetry: document.getElementById("consoleRetry"),
     consoleContent: document.getElementById("consoleContent"),
-    consolePreviewView: document.getElementById("consolePreviewView"),
-    consoleApiView: document.getElementById("consoleApiView"),
-    consoleNavPreview: document.getElementById("consoleNavPreview"),
-    consoleNavApi: document.getElementById("consoleNavApi"),
     consoleName: document.getElementById("consoleName"),
     avatarEditButton: document.getElementById("avatarEditButton"),
     consoleAvatar: document.getElementById("consoleAvatar"),
@@ -59,9 +55,6 @@
     cdkCodeText: document.getElementById("cdkCodeText"),
     copyCdkButton: document.getElementById("copyCdkButton"),
     cdkCreateStatus: document.getElementById("cdkCreateStatus"),
-    apiKeyStatus: document.getElementById("apiKeyStatus"),
-    apiKeyLocked: document.getElementById("apiKeyLocked"),
-    apiKeyGroups: document.getElementById("apiKeyGroups"),
     toast: document.getElementById("toast"),
   };
 
@@ -70,10 +63,6 @@
     checking: false,
     loggingOut: false,
     cdkBusy: false,
-    view: "preview",
-    apiLoading: false,
-    apiBusy: false,
-    apiGroups: [],
   };
 
   let toastTimer = null;
@@ -196,7 +185,6 @@
     el.factLogin.textContent = formatDateTime(account.lastLoginAt || new Date().toISOString());
     document.title = "主界面 // " + label + " · MilkSec";
     setHeader(account);
-    if (state.view === "api") loadApiKeys();
   }
 
   function renderAccount(account) {
@@ -607,190 +595,6 @@
       });
   }
 
-  function setConsoleView(view) {
-    const next = view === "api" ? "api" : "preview";
-    state.view = next;
-    if (el.consolePreviewView) el.consolePreviewView.hidden = next !== "preview";
-    if (el.consoleApiView) el.consoleApiView.hidden = next !== "api";
-    [
-      [el.consoleNavPreview, "preview"],
-      [el.consoleNavApi, "api"],
-    ].forEach(function (pair) {
-      const button = pair[0];
-      if (!button) return;
-      const active = pair[1] === next;
-      button.classList.toggle("is-active", active);
-      if (active) button.setAttribute("aria-current", "page");
-      else button.removeAttribute("aria-current");
-    });
-    if (next === "api") loadApiKeys();
-  }
-
-  function setApiBusy(busy) {
-    state.apiBusy = Boolean(busy);
-    if (!el.apiKeyGroups) return;
-    el.apiKeyGroups.querySelectorAll("button").forEach(function (node) {
-      node.disabled = state.apiBusy;
-    });
-  }
-
-  function createApiKeyGroup(group) {
-    const section = document.createElement("article");
-    section.className = "api-key-group";
-
-    const head = document.createElement("div");
-    head.className = "api-key-group-head";
-    const info = document.createElement("div");
-    info.className = "api-key-group-info";
-    const name = document.createElement("strong");
-    const type = String(group.type || "").toLowerCase();
-    const typeName = type === "ds1" ? "DeepSeek 密钥" : type === "s1" ? "OpenAI 密钥" : String(group.type || "").toUpperCase();
-    name.textContent = typeName + " · " + (group.label || type.toUpperCase());
-    const quota = document.createElement("span");
-    quota.className = "api-key-quota";
-    const keys = Array.isArray(group.keys) ? group.keys : [];
-    quota.textContent = "已获取 " + keys.length + " / " + group.limit;
-    info.append(name, quota);
-    const badge = document.createElement("span");
-    badge.className = "api-key-badge" + (keys.length ? " is-claimed" : "");
-    badge.textContent = keys.length ? "已申请" : "未申请";
-    head.append(info, badge);
-    section.appendChild(head);
-
-    if (keys.length) {
-      const list = document.createElement("div");
-      list.className = "api-key-list";
-      keys.forEach(function (item) {
-        const row = document.createElement("div");
-        row.className = "api-key-row";
-        const code = document.createElement("code");
-        code.className = "api-key-value";
-        code.textContent = item.key || "—";
-        const copy = document.createElement("button");
-        copy.type = "button";
-        copy.className = "btn btn-outline api-key-copy";
-        copy.setAttribute("data-copy-api-key", item.key || "");
-        copy.textContent = "复制";
-        row.append(code, copy);
-        list.appendChild(row);
-      });
-      section.appendChild(list);
-    } else {
-      const empty = document.createElement("p");
-      empty.className = "api-key-empty";
-      empty.textContent = "尚未申请。点击对应“申请”按钮后才会在这里显示密钥。";
-      section.appendChild(empty);
-    }
-
-    const remaining = Number(group.limit) - keys.length;
-    if (remaining > 0) {
-      const actions = document.createElement("div");
-      actions.className = "api-key-actions";
-      const claim = document.createElement("button");
-      claim.type = "button";
-      claim.className = "btn btn-primary api-key-claim";
-      claim.setAttribute("data-api-claim", group.type || "");
-      claim.textContent = type === "ds1"
-        ? "申请DeepSeek秘钥"
-        : type === "s1"
-          ? "申请OpenAI秘钥（自备魔法上网）"
-          : (keys.length ? "申请剩余 " + remaining + " 个" : "申请");
-      actions.appendChild(claim);
-      section.appendChild(actions);
-    }
-    return section;
-  }
-
-  function renderApiKeyGroups(groups) {
-    const list = Array.isArray(groups) ? groups : [];
-    state.apiGroups = list;
-    if (!el.apiKeyGroups) return;
-    el.apiKeyGroups.replaceChildren();
-    const visible = list.filter(function (group) {
-      return Number(group.limit) > 0;
-    });
-    const locked = !state.account || Number(state.account.roleLevel) < 1 || !visible.length;
-    if (el.apiKeyLocked) el.apiKeyLocked.hidden = !locked;
-    if (locked) return;
-    visible.forEach(function (group) {
-      el.apiKeyGroups.appendChild(createApiKeyGroup(group));
-    });
-  }
-
-  function loadApiKeys() {
-    if (!state.account || state.apiLoading) return;
-    if (typeof AuthAPI === "undefined" || typeof AuthAPI.getApiKeys !== "function") {
-      setAdminStatus(el.apiKeyStatus, "API Key 功能还没有加载好，请刷新页面后再试。", "error");
-      return;
-    }
-    state.apiLoading = true;
-    setAdminStatus(el.apiKeyStatus, "正在读取 API Key…", "");
-    if (el.apiKeyGroups) el.apiKeyGroups.replaceChildren();
-    Promise.resolve(AuthAPI.getApiKeys())
-      .then(function (groups) {
-        state.apiLoading = false;
-        markServiceOnline();
-        setAdminStatus(el.apiKeyStatus, "", "");
-        renderApiKeyGroups(groups);
-      })
-      .catch(function (error) {
-        state.apiLoading = false;
-        if (error && error.code === "UNAUTHENTICATED") {
-          window.location.replace("login.html?next=app.html");
-          return;
-        }
-        const message = error && error.message ? error.message : "读取 API Key 失败，请稍后重试。";
-        if (el.apiKeyGroups) el.apiKeyGroups.replaceChildren();
-        setAdminStatus(el.apiKeyStatus, message, "error");
-      });
-  }
-
-  function handleApiKeyClick(event) {
-    const copyButton = event.target.closest("[data-copy-api-key]");
-    if (copyButton) {
-      const key = copyButton.getAttribute("data-copy-api-key");
-      if (!key) return;
-      copyText(key)
-        .then(function () {
-          showToast("API Key 已复制。", "success");
-        })
-        .catch(function () {
-          showToast("复制失败，请手动选择 API Key。", "error");
-        });
-      return;
-    }
-
-    const claimButton = event.target.closest("[data-api-claim]");
-    if (!claimButton || state.apiBusy) return;
-    if (typeof AuthAPI === "undefined" || typeof AuthAPI.claimApiKeys !== "function") {
-      setAdminStatus(el.apiKeyStatus, "API Key 功能还没有加载好，请刷新页面后再试。", "error");
-      return;
-    }
-    const type = claimButton.getAttribute("data-api-claim");
-    state.apiBusy = true;
-    setApiBusy(true);
-    setAdminStatus(el.apiKeyStatus, "正在申请 API Key…", "");
-    Promise.resolve(AuthAPI.claimApiKeys(type))
-      .then(function (groups) {
-        markServiceOnline();
-        state.apiBusy = false;
-        renderApiKeyGroups(groups);
-        setApiBusy(false);
-        setAdminStatus(el.apiKeyStatus, "", "");
-        showToast("API Key 已获取。", "success");
-      })
-      .catch(function (error) {
-        state.apiBusy = false;
-        setApiBusy(false);
-        if (error && error.code === "UNAUTHENTICATED") {
-          window.location.replace("login.html?next=app.html");
-          return;
-        }
-        const message = error && error.message ? error.message : "API Key 申请失败，请稍后重试。";
-        setAdminStatus(el.apiKeyStatus, message, "error");
-      });
-  }
-
   function bindEvents() {
     el.consoleRetry.addEventListener("click", checkSession);
     el.navLogout.addEventListener("click", handleLogout);
@@ -802,17 +606,6 @@
     if (el.redeemForm) el.redeemForm.addEventListener("submit", handleRedeemCdk);
     if (el.createCdkButton) el.createCdkButton.addEventListener("click", handleCreateCdk);
     if (el.copyCdkButton) el.copyCdkButton.addEventListener("click", handleCopyCdk);
-    if (el.consoleNavPreview) {
-      el.consoleNavPreview.addEventListener("click", function () {
-        setConsoleView("preview");
-      });
-    }
-    if (el.consoleNavApi) {
-      el.consoleNavApi.addEventListener("click", function () {
-        setConsoleView("api");
-      });
-    }
-    if (el.apiKeyGroups) el.apiKeyGroups.addEventListener("click", handleApiKeyClick);
     window.addEventListener(
       "scroll",
       function () {

@@ -63,30 +63,6 @@
         </div>
 
         <div id="consoleContent" hidden>
-          <div class="console-layout">
-            <aside class="console-sidebar" aria-label="成员控制台导航">
-              <p class="console-sidebar-label">CONSOLE</p>
-              <nav class="console-nav" aria-label="主界面导航">
-                <button type="button" class="console-nav-btn is-active" id="consoleNavPreview" data-console-view="preview" aria-current="page">
-                  <span class="console-nav-index">01</span>
-                  <span class="console-nav-copy">
-                    <strong>预览</strong>
-                    <small>身份与工具</small>
-                  </span>
-                </button>
-                <button type="button" class="console-nav-btn" id="consoleNavApi" data-console-view="api">
-                  <span class="console-nav-index">02</span>
-                  <span class="console-nav-copy">
-                    <strong>API</strong>
-                    <small>接口密钥</small>
-                  </span>
-                </button>
-              </nav>
-              <p class="console-sidebar-note">API Key 只对成员及以上身份开放申请。</p>
-            </aside>
-
-            <div class="console-view-stack">
-              <div class="console-view" id="consolePreviewView">
           <header class="console-head">
             <div>
               <p class="section-kicker">MEMBER_CONSOLE / 成员主界面</p>
@@ -318,30 +294,6 @@
 
             </div>
           </section>
-              </div>
-
-              <div class="console-view" id="consoleApiView" hidden>
-                <header class="console-head">
-                  <div>
-                    <p class="section-kicker">API_CONSOLE / 接口密钥</p>
-                    <h1>AI API <span class="headline-accent">KEY</span><span class="headline-dot" aria-hidden="true">.</span></h1>
-                    <p class="console-sub">按当前身份配额申请 AI API Key。未点击“申请”按钮前不会显示任何 Key。</p>
-                  </div>
-                  <span class="console-status"><span class="status-dot" aria-hidden="true"></span>服务在线</span>
-                </header>
-
-                <section class="console-card api-key-card" aria-labelledby="apiKeyTitle">
-                  <div class="console-card-head">
-                    <p class="console-kicker" id="apiKeyTitle">API_KEYS / 我的密钥</p>
-                    <span class="auth-step" aria-hidden="true">KEY</span>
-                  </div>
-                  <div class="admin-status" id="apiKeyStatus" role="status" hidden></div>
-                  <p class="api-key-locked" id="apiKeyLocked" hidden>当前身份没有 API Key 申请权限。成员及以上身份才能申请。</p>
-                  <div class="api-key-groups" id="apiKeyGroups"></div>
-                </section>
-              </div>
-            </div>
-          </div>
         </div>
       </section>
     </div>
