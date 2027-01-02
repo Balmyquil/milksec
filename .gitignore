@@ -3,6 +3,5 @@
 !.env.example
 .dev.vars
 .wrangler/
-.netlify/
 node_modules/
 DEPLOY.md

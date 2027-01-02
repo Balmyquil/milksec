@@ -52,8 +52,9 @@ MilkSec 是一个围绕操作系统（OS）与编程语言（PL）的开放技�
 - **成员主页**：注册时分配递增 UID，访问 `/UID` 可查看公开主页；本人可编辑昵称、头像和个人简介；
 - **服务端会话**：登录状态保存在 HttpOnly Cookie 中，12 小时后过期；
 - **登录状态缓存**：浏览器本地缓存最近一次账号信息 12 小时，刷新或重新打开时先按缓存渲染已登录界面，再请求 `/api/me` 确认；确认失效后会清除缓存并跳转登录页；
-- **FinOS 登录回跳**：登录页的 `next` 仅允许站内 `index.html` / `report.html` / `introduce.html`，以及 FinOS 的两个生产源站根路径；登录或注册成功后会在回跳地址后追加 `milksec_uid`，供 FinOS 读取公开头像昵称；
-- **FinOS 公开资料 CORS**：仅 `GET`/`HEAD`/`OPTIONS /api/member` 对 `https://finos.milksec.top` 与 `https://finos.t03123043372.workers.dev` 精确回显 CORS 头；仅允许只读方法与预检，不开放跨站凭据，其他方法和接口不加 CORS；
+- **FinOS 登录回跳**：登录页的 `next` 仅允许站内 `index.html` / `report.html` / `introduce.html`，以及 FinOS 的两个生产源站根路径；登录或注册成功后会在回跳地址后追加 `milksec_uid`（兼容旧逻辑，FinOS 会清理该参数）；
+- **FinOS 共享会话**：FinOS 作为 MilkSec 子站使用同一个 `milksec_session` HttpOnly Cookie。白名单内的两个 FinOS 源站可携带凭据调用 `GET /api/me` 读取当前成员、`POST /api/logout` 退出同一会话；HTTPS 下 Cookie 为 `SameSite=None; Secure`，本地 HTTP 回退为 `SameSite=Lax`。其他接口不开放 CORS，跨源写操作仅退出接口被放行；
+- **FinOS 公开资料 CORS**：`GET`/`HEAD`/`OPTIONS /api/member` 继续对两个 FinOS 源站精确回显公开只读 CORS 头，不带 `Access-Control-Allow-Credentials`，可跨站读取公开成员资料；
 - **成员身份**：身份保存在 `user_roles` 中，权限等级为 0 游客、1 成员、2 helper 帮助员、3 admin 管理员、4 Hadmin 高管、5 Madmin 主管；新成员默认是 0 级游客；
 - **账号转正**：游客可在主界面输入 CDK 转为成员，兑换成功后该 CDK 会从数据库删除；
 - **CDK 生成**：3 级及以上身份可在主界面新建 CDK；
@@ -86,7 +87,7 @@ MilkSec 是一个围绕操作系统（OS）与编程语言（PL）的开放技�
 ## 技术栈
 
 - **前端**：原生 HTML、CSS、JavaScript，无框架、无构建步骤；
-- **API**：Netlify Functions，同时兼容 Cloudflare Worker；
+- **API**：Cloudflare Worker（共享后端位于 `functions/_lib/api.mjs`，`functions/api/[[route]].js` 为可选的 Cloudflare Pages Functions 入口）；
 - **数据库**：Supabase Postgres；
 - **文件存储**：Supabase Storage。
 
@@ -96,7 +97,7 @@ MilkSec 是一个围绕操作系统（OS）与编程语言（PL）的开放技�
 
 - 本项目主要用于学习与演示，**请勿使用真实常用密码注册**；
 - 按项目要求，成员账号密码目前明文保存在数据库中，尚未做哈希或自动加密；
-- 服务端密钥只配置在 Netlify / Cloudflare 的环境变量中，不会下发到浏览器；
+- 服务端密钥只配置在 Cloudflare Worker 的环境变量 / Secrets 中，不会下发到浏览器；
 - 举报功能用于成员作风反馈，不是漏洞提交平台，请勿提交违法或未经授权的内容；
 - 网站仍处于测试阶段，部分视觉设计由 AI 辅助完成。
 

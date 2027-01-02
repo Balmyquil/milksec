@@ -1,8 +1,6 @@
 # 这些文件只参与部署 / 文档，不作为公开静态资源上传
 worker.js
 wrangler.toml
-netlify.toml
-netlify/
 functions/
 README.md
 DEPLOY.md
@@ -12,7 +10,6 @@ supabase-setup.sql
 .gitignore
 .assetsignore
 .git/
-.netlify/
 .wrangler/
 node_modules/
 .dev.vars

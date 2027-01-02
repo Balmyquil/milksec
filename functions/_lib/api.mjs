@@ -1,5 +1,5 @@
 /**
- * MilkSec API · Netlify Function (Functions v2)
+ * MilkSec API · 共享后端（Cloudflare Worker / Pages Functions）
  *
  * 路由（同源 /api/*）：
  *   POST /api/register   创建成员账号并建立服务端会话
@@ -10,7 +10,7 @@
  *   POST /api/profile    修改当前成员的昵称
  *   POST /api/avatar     上传头像到 Storage 的公开 images bucket 并保存地址
  *
- * 只在 Netlify 环境变量中读取：
+ * 运行时环境变量（由 createApiHandler(env) 注入）：
  *   SUPABASE_URL
  *   SUPABASE_SERVICE_ROLE_KEY
  *
@@ -68,7 +68,7 @@ const ROLE_ALIASES = new Map([
 ]);
 const CDK_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-// Netlify 走 process.env；Cloudflare Pages Functions 通过 createApiHandler(env) 注入。
+// Worker / Pages Functions 通过 createApiHandler(env) 注入；直接调用时回退 process.env（本地测试）。
 let runtimeEnv = null;
 let memberSessionRpcUnavailable = false;
 
@@ -136,7 +136,45 @@ function publicCorsHeaders(request) {
   };
 }
 
-function assertSameOrigin(request) {
+// FinOS 作为 MilkSec 子站，需要读取当前登录成员并在子站内退出。
+// 只对白名单源站开放这两个会话接口的带凭据 CORS，其他接口不开放。
+const FINOS_SESSION_CORS_ROUTES = {
+  me: "GET, HEAD, OPTIONS",
+  logout: "POST, OPTIONS",
+};
+
+function finosRequestOrigin(request) {
+  const origin = request.headers.get("origin");
+  return origin && FINOS_PUBLIC_ORIGINS.includes(origin) ? origin : null;
+}
+
+function sessionCorsHeaders(request, methods) {
+  const origin = finosRequestOrigin(request);
+  if (!origin) return {};
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": methods,
+    "Access-Control-Allow-Headers": "Accept, Content-Type",
+    "Access-Control-Allow-Credentials": "true",
+    "Access-Control-Max-Age": "600",
+    Vary: "Origin",
+  };
+}
+
+function mergeResponseHeaders(response, extraHeaders) {
+  if (!extraHeaders || !Object.keys(extraHeaders).length) return response;
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(extraHeaders)) {
+    headers.set(name, value);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function assertSameOrigin(request, allowedOrigins) {
   const origin = request.headers.get("origin");
   if (!origin) return;
   let parsed;
@@ -145,7 +183,8 @@ function assertSameOrigin(request) {
   } catch (_) {
     throw new ApiError(403, "请求来源不受信任。", "FORBIDDEN");
   }
-  if (parsed !== requestOrigin(request)) {
+  const allowed = Array.isArray(allowedOrigins) && allowedOrigins.includes(parsed);
+  if (parsed !== requestOrigin(request) && !allowed) {
     throw new ApiError(403, "请求来源不受信任。", "FORBIDDEN");
   }
 }
@@ -169,14 +208,16 @@ function parseCookies(request) {
 }
 
 function sessionCookie(request, value, maxAge) {
+  const secure = requestProtocol(request) === "https";
   const parts = [
     `${SESSION_COOKIE}=${value}`,
     "Path=/",
     "HttpOnly",
-    "SameSite=Lax",
+    // FinOS 子站可能位于不同源站：HTTPS 下允许跨站携带 Cookie，HTTP 本地开发回退 Lax。
+    `SameSite=${secure ? "None" : "Lax"}`,
     `Max-Age=${maxAge}`,
   ];
-  if (requestProtocol(request) === "https") parts.push("Secure");
+  if (secure) parts.push("Secure");
   return parts.join("; ");
 }
 
@@ -1384,7 +1425,7 @@ async function handleRequest(request) {
   let corsHeaders = {};
   try {
     const url = new URL(request.url);
-    const routeMatch = url.pathname.match(/\/(?:api|\.netlify\/functions\/api)\/([^/]+)\/?$/);
+    const routeMatch = url.pathname.match(/\/api\/([^/]+)\/?$/);
     const route = routeMatch ? routeMatch[1] : "";
     const method = request.method.toUpperCase();
 
@@ -1395,7 +1436,18 @@ async function handleRequest(request) {
       }
     }
 
-    if (method !== "GET" && method !== "HEAD") assertSameOrigin(request);
+    // /api/me 与 /api/logout 对白名单 FinOS 源站开放带凭据 CORS，实现子站登录态同步。
+    if (FINOS_SESSION_CORS_ROUTES[route] && finosRequestOrigin(request)) {
+      corsHeaders = sessionCorsHeaders(request, FINOS_SESSION_CORS_ROUTES[route]);
+      if (method === "OPTIONS") {
+        return new Response(null, { status: 204, headers: corsHeaders });
+      }
+    }
+
+    if (method !== "GET" && method !== "HEAD") {
+      // 仅退出接口允许白名单 FinOS 源站跨源调用，其余写接口仍要求同源。
+      assertSameOrigin(request, route === "logout" ? FINOS_PUBLIC_ORIGINS : null);
+    }
 
     if (route === "register") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
@@ -1407,13 +1459,13 @@ async function handleRequest(request) {
     }
     if (route === "logout") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
-      return await logout(request);
+      return mergeResponseHeaders(await logout(request), corsHeaders);
     }
     if (route === "me") {
       if (method !== "GET" && method !== "HEAD") {
         throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
       }
-      return await me(request);
+      return mergeResponseHeaders(await me(request), corsHeaders);
     }
     if (route === "report") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");

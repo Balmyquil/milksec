@@ -1,4 +1,4 @@
-import { createApiHandler } from "./netlify/functions/api.mjs";
+import { createApiHandler } from "./functions/_lib/api.mjs";
 
 function scriptJson(value) {
   return JSON.stringify(value)
