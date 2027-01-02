@@ -711,7 +711,12 @@
     if (!button) return;
     const uid = button.getAttribute("data-member-uid");
     if (!uid) return;
-    window.location.assign("/" + encodeURIComponent(uid));
+    const target = "/" + encodeURIComponent(uid);
+    if (window.MilkSecSPA && typeof window.MilkSecSPA.navigate === "function") {
+      window.MilkSecSPA.navigate(target);
+    } else {
+      window.location.assign(target);
+    }
   }
 
   function handleMemberSearchKeydown(event) {
@@ -742,6 +747,13 @@
     if (el.redeemForm) el.redeemForm.addEventListener("submit", handleRedeemCdk);
     if (el.createCdkButton) el.createCdkButton.addEventListener("click", handleCreateCdk);
     if (el.copyCdkButton) el.copyCdkButton.addEventListener("click", handleCopyCdk);
+    window.addEventListener("milksec:profile-updated", function (event) {
+      const updated = event.detail;
+      if (!updated || !state.account || String(updated.id) !== String(state.account.id)) {
+        return;
+      }
+      applyAccount(Object.assign({}, state.account, updated));
+    });
     if (el.memberSearch && el.memberSearchInput && el.memberSearchResults) {
       el.memberSearchInput.addEventListener("input", handleMemberSearchInput);
       el.memberSearchInput.addEventListener("keydown", handleMemberSearchKeydown);

@@ -3,15 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>成员主界面 // MilkSec</title>
-  <meta name="description" content="MilkSec 成员主界面：查看成员身份与账号信息，快速进入成员作风举报。">
+  <title>MilkSec // OS & PL</title>
+  <meta name="description" content="MilkSec 成员终端：身份、账号、举报与成员主页。">
   <meta name="theme-color" content="#03090c">
-  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="styles.css">
-  <script src="api.js" defer></script>
-  <script src="console.js" defer></script>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/api.js" defer></script>
+  <script src="/spa.js" defer></script>
 </head>
 <body>
+  <div id="spa-root"></div>
+  <noscript>
+    <div class="noscript">这个页面需要开启 JavaScript 才能使用 MilkSec。</div>
+  </noscript>
+
+<template id="view-app" data-body-class="">
+
   <a class="skip-link" href="#consolePage">跳到主界面</a>
 
   <div class="scene" aria-hidden="true">
@@ -328,5 +335,765 @@
   <noscript>
     <div class="noscript">这个页面需要开启 JavaScript 才能显示成员主界面。</div>
   </noscript>
+
+</template>
+
+<template id="view-login" data-body-class="login-page">
+
+  <a class="skip-link" href="#authForm">跳到账号表单</a>
+
+  <div class="scene" aria-hidden="true">
+    <div class="scanlines"></div>
+    <span class="glow-orb orb-a"></span>
+    <span class="glow-orb orb-b"></span>
+    <div class="data-rain data-rain-a">4f 1a c0 ff 7b 2e 91 d4 0a 6c e8 3f 55 b1 0d aa 72 f9 43 1c 8e b6 20 de 63 9a f0 47 11 c5 3b 0e 97 6a 5c d2 84 2b e1 76 9d 04 f3 58 c9 31 a7 4e 62 bd 15 88 06 3a e5 70 9c 12 f8 27</div>
+    <div class="data-rain data-rain-b">c3 09 5e a1 f7 3d 82 6b 14 d9 e0 4a 77 2c b5 98 36 1f 60 ea c8 05 93 4d b0 7a 21 ff 5a d6 8c 13 7e 42 0b f4 a9 35 cb e2 69 1d 86 50 bc 07 9f 3c 71 da 26 4b e6 08</div>
+  </div>
+
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="introduce.html" aria-label="MilkSec 首页">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <span class="brand-text">
+          <strong>MilkSec<span class="brand-cursor" aria-hidden="true">_</span></strong>
+          <small>OS & PL</small>
+        </span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a class="nav-link nav-report" href="report.html">成员作风举报</a>
+        <a class="nav-link" href="introduce.html">返回官网</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="auth-page">
+    <div class="wrap">
+      <section class="auth-stage" aria-labelledby="auth-page-title">
+        <div class="auth-intro">
+          <p class="eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            <span id="loginEyebrowText">ACCESS_CHANNEL · 成员认证</span>
+          </p>
+          <p class="auth-overline"><span>//</span> MILKSEC · MEMBER GATEWAY</p>
+          <h1 id="auth-page-title">成员<span class="headline-accent">终端</span><span class="headline-dot" aria-hidden="true">.</span></h1>
+          <p class="auth-intro-text">登录或登记一个成员代号，进入 MilkSec 主界面。</p>
+          <ul class="auth-points">
+            <li><span>01</span>新成员默认身份为「游客」</li>
+            <li><span>02</span>登录成功后进入功能型主界面</li>
+            <li><span>03</span>举报入口统一在顶部导航</li>
+          </ul>
+          <a class="auth-back" href="introduce.html"><span aria-hidden="true">←</span> 返回官网首页</a>
+        </div>
+
+        <div class="auth-shell" id="auth">
+          <div class="auth-card">
+            <div class="term-bar" aria-hidden="true">
+              <div class="term-dots"><span></span><span></span><span></span></div>
+              <span class="term-title">auth_gateway :: member_access</span>
+              <span class="term-state">ONLINE</span>
+            </div>
+
+            <section id="formView" aria-label="账号表单">
+              <div class="auth-head">
+                <div>
+                  <p class="auth-kicker">AUTH_MODULE // 成员认证</p>
+                  <h2 id="formTitle">成员登录</h2>
+                  <p class="auth-sub" id="formSubtitle">输入成员代号与口令，接入成员终端。</p>
+                </div>
+                <span class="auth-step" id="formStep" aria-hidden="true">01</span>
+              </div>
+
+              <div class="auth-tabs" id="authTabs" data-mode="login" role="tablist" aria-label="登录或注册">
+                <button type="button" class="auth-tab" id="tabLogin" role="tab" aria-selected="true" aria-controls="authForm" tabindex="0" data-mode="login">登录</button>
+                <button type="button" class="auth-tab" id="tabRegister" role="tab" aria-selected="false" aria-controls="authForm" tabindex="-1" data-mode="register">注册</button>
+              </div>
+
+              <div class="service-banner" id="serviceBanner" role="alert" hidden>
+                <span class="service-dot" aria-hidden="true"></span>
+                <span id="serviceBannerText"></span>
+              </div>
+
+              <form class="auth-form" id="authForm" novalidate>
+                <div class="field" id="usernameField">
+                  <div class="field-top">
+                    <label for="username">账号</label>
+                    <span class="field-hint">3–24 位 · 不含空格</span>
+                  </div>
+                  <div class="input-wrap">
+                    <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <circle cx="12" cy="8" r="3.6" stroke="currentColor" stroke-width="1.7"/>
+                      <path d="M5 19.2c.8-3.5 3.5-5.4 7-5.4s6.2 1.9 7 5.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                    </svg>
+                    <input id="username" name="username" type="text" placeholder="给自己起个代号" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" required aria-describedby="usernameError">
+                  </div>
+                  <p class="field-error" id="usernameError"></p>
+                </div>
+
+                <div class="field" id="passwordField">
+                  <div class="field-top">
+                    <label for="password">密码</label>
+                    <span class="field-hint" id="passwordHint">至少 6 位</span>
+                  </div>
+                  <div class="input-wrap has-toggle">
+                    <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect x="5" y="10.3" width="14" height="9.7" rx="2.6" stroke="currentColor" stroke-width="1.7"/>
+                      <path d="M8.2 10.3V7.9a3.8 3.8 0 0 1 7.6 0v2.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                      <circle cx="12" cy="15.1" r="1.25" fill="currentColor"/>
+                    </svg>
+                    <input id="password" name="password" type="password" placeholder="输入你的密码" autocomplete="current-password" maxlength="64" required aria-describedby="passwordHint passwordError">
+                    <button type="button" class="password-toggle" id="passwordToggle" aria-label="显示密码" aria-pressed="false" aria-controls="password">
+                      <svg class="eye-open" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M2.8 12s3.3-5.7 9.2-5.7S21.2 12 21.2 12s-3.3 5.7-9.2 5.7S2.8 12 2.8 12Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                        <circle cx="12" cy="12" r="2.6" stroke="currentColor" stroke-width="1.7"/>
+                      </svg>
+                      <svg class="eye-off" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M4.2 4.2l15.6 15.6M9.9 6.5A9.8 9.8 0 0 1 12 6.3c5.9 0 9.2 5.7 9.2 5.7a16.3 16.3 0 0 1-2.9 3.4M6.8 8.2A16.6 16.6 0 0 0 2.8 12s3.3 5.7 9.2 5.7c1.5 0 2.8-.4 4-1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                      </svg>
+                    </button>
+                  </div>
+                  <p class="field-error" id="passwordError"></p>
+                </div>
+
+                <div class="field" id="confirmField" hidden>
+                  <div class="field-top">
+                    <label for="confirmPassword">确认密码</label>
+                    <span class="field-hint">再输入一次</span>
+                  </div>
+                  <div class="input-wrap">
+                    <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M12 3.8 5.2 6.5v5.2c0 4 2.7 7.3 6.8 8.7 4.1-1.4 6.8-4.7 6.8-8.7V6.5L12 3.8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                      <path d="m9 12.1 2.1 2.1 4-4.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <input id="confirmPassword" name="confirmPassword" type="password" placeholder="确认一下刚才的密码" autocomplete="new-password" maxlength="64" aria-describedby="confirmPasswordError">
+                  </div>
+                  <p class="field-error" id="confirmPasswordError"></p>
+                </div>
+
+                <div class="form-alert" id="formAlert" role="alert" hidden>
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.7" stroke="currentColor" stroke-width="1.7"/>
+                    <path d="M12 7.6v5.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                    <circle cx="12" cy="16.3" r="1.05" fill="currentColor"/>
+                  </svg>
+                  <span id="formAlertText"></span>
+                </div>
+
+                <button type="submit" class="btn btn-primary" id="submitButton">
+                  <span class="btn-label" id="submitLabel">验证并接入</span>
+                  <span class="spinner" aria-hidden="true"></span>
+                  <svg class="arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M5 12h13.5M13 6.5l5.5 5.5L13 17.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+              </form>
+
+              <div class="auth-switch">
+                <span id="switchPrompt">还没有账号？</span>
+                <button type="button" class="text-link" id="switchButton">立即注册</button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <div>
+          <strong>MilkSec</strong>
+          <span>OS & PL</span>
+        </div>
+      </div>
+      <p class="footer-motto">保持好奇 · 合法授权 · 负责任披露</p>
+      <p class="footer-copy">© 2027 MilkSec · Built for learning, not for breaking things.</p>
+    </div>
+  </footer>
+
+  <noscript>
+    <div class="noscript">这个页面需要开启 JavaScript 才能登录或注册。</div>
+  </noscript>
+  <p class="login-notice" role="note">本网站测试中，部分美化由AI完成</p>
+
+</template>
+
+<template id="view-report" data-body-class="">
+
+  <a class="skip-link" href="#report">跳到举报表单</a>
+
+  <div class="scene" aria-hidden="true">
+    <div class="scanlines"></div>
+    <span class="glow-orb orb-a"></span>
+    <span class="glow-orb orb-b"></span>
+    <div class="data-rain data-rain-a">4f 1a c0 ff 7b 2e 91 d4 0a 6c e8 3f 55 b1 0d aa 72 f9 43 1c 8e b6 20 de 63 9a f0 47 11 c5 3b 0e 97 6a 5c d2 84 2b e1 76 9d 04 f3 58 c9 31 a7 4e 62 bd 15 88 06 3a e5 70 9c 12 f8 27</div>
+    <div class="data-rain data-rain-b">c3 09 5e a1 f7 3d 82 6b 14 d9 e0 4a 77 2c b5 98 36 1f 60 ea c8 05 93 4d b0 7a 21 ff 5a d6 8c 13 7e 42 0b f4 a9 35 cb e2 69 1d 86 50 bc 07 9f 3c 71 da 26 4b e6 08</div>
+  </div>
+
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="introduce.html" aria-label="MilkSec 首页">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <span class="brand-text">
+          <strong>MilkSec<span class="brand-cursor" aria-hidden="true">_</span></strong>
+          <small>OS & PL</small>
+        </span>
+      </a>
+
+      <nav class="nav" aria-label="主导航">
+        <div class="nav-links">
+          <a href="introduce.html#about">关于</a>
+          <a href="introduce.html#operations">行动</a>
+          <a href="introduce.html#rules">准则</a>
+        </div>
+        <a class="nav-link nav-report is-active" href="report.html" aria-current="page">成员作风举报</a>
+        <div class="nav-guest" id="navGuest">
+          <a class="nav-link" href="login.html?next=report.html">登录</a>
+          <a class="nav-link nav-cta" href="login.html?mode=register&amp;next=report.html">加入我们</a>
+        </div>
+        <div class="nav-user" id="navUser" hidden>
+          <a class="nav-user-chip" href="index.html" title="进入成员主界面">
+            <span class="nav-avatar" id="navAvatar" aria-hidden="true">M</span>
+            <span class="nav-username" id="navUsername"></span>
+          </a>
+          <button type="button" class="nav-link nav-logout" id="navLogout">退出</button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main class="report-main">
+    <div class="wrap">
+      <section class="report-hero" aria-labelledby="report-page-title">
+        <p class="section-kicker">REPORT_CHANNEL / 成员作风举报</p>
+        <h1 id="report-page-title">让每一次举报，<br><span class="headline-accent">有据可查</span><span class="headline-dot" aria-hidden="true">.</span></h1>
+        <p class="report-hero-lead">如果你发现 MilkSec 成员存在违反组织准则、破坏社区氛围或不当使用技术的行为，请在这里提交情况说明。我们会认真查看。</p>
+      </section>
+
+      <div class="report-layout">
+        <aside class="report-info" aria-label="举报说明">
+          <div class="report-point">
+            <span class="report-point-num">01</span>
+            <div>
+              <h2>受理范围</h2>
+              <p>违反组织行动准则、骚扰或攻击其他成员、未经授权使用技术手段，以及其他破坏社区氛围的行为。</p>
+            </div>
+          </div>
+          <div class="report-point">
+            <span class="report-point-num">02</span>
+            <div>
+              <h2>需要提供</h2>
+              <p>被举报成员的账号或成员编号（即被举报id），以及你能确认的时间、经过和具体情况。</p>
+            </div>
+          </div>
+          <div class="report-point">
+            <span class="report-point-num">03</span>
+            <div>
+              <h2>处理原则</h2>
+              <p>举报记录仅用于内部核查。请如实描述，不要在举报内容里填写密码或其他无关的敏感信息。</p>
+            </div>
+          </div>
+          <a class="btn btn-outline" href="introduce.html">返回官网首页</a>
+        </aside>
+
+        <section class="report-panel" id="report" aria-label="成员作风举报表单">
+          <div class="auth-card">
+            <div class="term-bar" aria-hidden="true">
+              <div class="term-dots"><span></span><span></span><span></span></div>
+              <span class="term-title">report_gateway :: member_conduct</span>
+              <span class="term-state">ONLINE</span>
+            </div>
+
+            <section class="report-page-card">
+              <div class="service-banner" id="serviceBanner" role="alert" hidden>
+                <span class="service-dot" aria-hidden="true"></span>
+                <span id="serviceBannerText"></span>
+              </div>
+
+              <div class="auth-tabs report-tabs" id="reportTabs" data-mode="submit" role="tablist" aria-label="举报功能切换">
+                <button type="button" class="auth-tab" id="reportTabSubmit" role="tab" aria-selected="true" aria-controls="reportSubmitView" data-report-tab="submit">提交举报</button>
+                <button type="button" class="auth-tab" id="reportTabQuery" role="tab" aria-selected="false" aria-controls="reportQueryView" data-report-tab="query">查询进度</button>
+                <button type="button" class="auth-tab" id="reportTabMine" role="tab" aria-selected="false" aria-controls="reportMineView" data-report-tab="mine">我的举报</button>
+                <button type="button" class="auth-tab" id="reportTabAdmin" role="tab" aria-selected="false" aria-controls="reportAdminView" data-report-tab="admin" hidden>举报受理</button>
+                <button type="button" class="auth-tab" id="reportTabAll" role="tab" aria-selected="false" aria-controls="reportAllView" data-report-tab="all" hidden>所有举报</button>
+              </div>
+
+              <div id="reportSubmitView">
+              <div class="report-loading" id="reportLoading">
+                <span class="report-loader" aria-hidden="true"></span>
+                <span>正在确认登录状态…</span>
+              </div>
+
+              <div class="report-login-prompt" id="reportLoginPrompt" hidden>
+                <div class="auth-head">
+                  <div>
+                    <p class="auth-kicker">ACCESS_REQUIRED // 需要成员身份</p>
+                    <h2 id="reportPromptTitle">提交举报前请先登录</h2>
+                    <p class="auth-sub" id="reportPromptText">举报会以你的成员身份提交，方便后续核实与反馈。</p>
+                  </div>
+                  <span class="auth-step" aria-hidden="true">01</span>
+                </div>
+                <div class="report-prompt-actions">
+                  <a class="btn btn-primary" id="reportLoginLink" href="login.html?next=report.html">
+                    <span>前往成员入口登录</span>
+                    <svg class="arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M5 12h13.5M13 6.5l5.5 5.5L13 17.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </a>
+                  <button type="button" class="btn btn-outline" id="reportRetry" hidden>重新检查</button>
+                </div>
+              </div>
+
+              <div id="reportFormWrap" hidden>
+                <div class="auth-head">
+                  <div>
+                    <p class="auth-kicker">REPORT_MODULE // 情报上报</p>
+                    <h2>成员作风举报</h2>
+                    <p class="auth-sub">请写清被举报成员与具体情况，提交后会生成记录编号。</p>
+                  </div>
+                  <span class="auth-step" aria-hidden="true">02</span>
+                </div>
+
+                <div class="identity-box" aria-live="polite">
+                  <div class="identity-label"><span>IDENTITY</span>提交身份</div>
+                  <div class="identity-value" id="reportIdentity">游客</div>
+                </div>
+
+                <form class="report-box report-box-page" id="reportForm" novalidate aria-label="成员作风举报">
+                  <div class="report-head" aria-hidden="true">
+                    <span class="report-module">CASE_DETAILS // 举报内容</span>
+                    <span class="report-ledger">reports</span>
+                  </div>
+
+                  <div class="field" id="reportField">
+                    <div class="field-top">
+                      <label for="reportedSearch">被举报成员</label>
+                      <span class="field-hint">按 UID / 昵称 / 用户名搜索</span>
+                    </div>
+                    <div class="report-user-combo">
+                      <div class="input-wrap">
+                        <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <circle cx="10.8" cy="10.8" r="6.2" stroke="currentColor" stroke-width="1.7"/>
+                          <path d="m15.5 15.5 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                        </svg>
+                        <input id="reportedSearch" type="text" placeholder="输入 UID、昵称或用户名搜索" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" aria-describedby="reportedIdError" aria-autocomplete="list" aria-controls="reportedSearchResults" aria-expanded="false">
+                      </div>
+                      <div class="report-selected-row" id="reportedSelectedRow" hidden>
+                        <span id="reportedSelected"></span>
+                        <button type="button" class="report-user-clear" id="reportedSearchClear">重新选择</button>
+                      </div>
+                      <ul class="report-user-results" id="reportedSearchResults" role="listbox" aria-label="成员搜索结果" hidden></ul>
+                    </div>
+                    <input id="reportedId" name="reportedId" type="hidden">
+                    <p class="field-error" id="reportedIdError"></p>
+                  </div>
+
+                  <div class="field report-details-field" id="reportDetailsField">
+                    <div class="field-top">
+                      <label for="reportDetails">举报详情</label>
+                      <span class="field-hint" id="reportDetailsHint">选填 · 最多 300 字</span>
+                    </div>
+                    <textarea id="reportDetails" name="reportDetails" rows="3" maxlength="300" placeholder="说说发生了什么，方便后续处理…" aria-describedby="reportDetailsHint reportDetailsError"></textarea>
+                    <p class="field-error" id="reportDetailsError"></p>
+                  </div>
+
+                  <div class="report-actions">
+                    <button type="submit" class="btn btn-report" id="reportButton">
+                      <span class="btn-label" id="reportLabel">举报</span>
+                      <span class="spinner" aria-hidden="true"></span>
+                    </button>
+                  </div>
+
+                  <div class="form-alert report-alert" id="reportAlert" role="alert" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <circle cx="12" cy="12" r="8.7" stroke="currentColor" stroke-width="1.7"/>
+                      <path d="M12 7.6v5.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                      <circle cx="12" cy="16.3" r="1.05" fill="currentColor"/>
+                    </svg>
+                    <span id="reportAlertText"></span>
+                  </div>
+
+                  <p class="report-success" id="reportResult" role="status" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <circle cx="12" cy="12" r="8.7" stroke="currentColor" stroke-width="1.7"/>
+                      <path d="m8.2 12.2 2.5 2.5 5.1-5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span id="reportResultText"></span>
+                  </p>
+                </form>
+              </div>
+              </div>
+
+              <div id="reportQueryView" hidden>
+                <div class="auth-head">
+                  <div>
+                    <p class="auth-kicker">REPORT_STATUS // 举报进度查询</p>
+                    <h2>查询举报处理情况</h2>
+                    <p class="auth-sub">输入举报成功后显示的完整举报编号，查看被举报人、举报详情与当前处理情况。</p>
+                  </div>
+                  <span class="auth-step" aria-hidden="true">Q</span>
+                </div>
+
+                <form class="report-box report-box-page" id="reportQueryForm" novalidate aria-label="举报进度查询">
+                  <div class="report-head" aria-hidden="true">
+                    <span class="report-module">STATUS_LOOKUP // 查询记录</span>
+                    <span class="report-ledger">reports</span>
+                  </div>
+
+                  <div class="field" id="reportQueryField">
+                    <div class="field-top">
+                      <label for="reportQueryId">举报编号</label>
+                      <span class="field-hint">完整 UUID</span>
+                    </div>
+                    <div class="input-wrap">
+                      <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <circle cx="10.8" cy="10.8" r="6.2" stroke="currentColor" stroke-width="1.7"/>
+                        <path d="m15.5 15.5 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                      </svg>
+                      <input id="reportQueryId" name="reportId" type="text" placeholder="粘贴举报编号" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" aria-describedby="reportQueryIdError">
+                    </div>
+                    <p class="field-error" id="reportQueryIdError"></p>
+                  </div>
+
+                  <div class="report-actions">
+                    <button type="submit" class="btn btn-report" id="reportQueryButton">
+                      <span class="btn-label" id="reportQueryLabel">查询</span>
+                      <span class="spinner" aria-hidden="true"></span>
+                    </button>
+                  </div>
+
+                  <div class="form-alert report-alert" id="reportQueryAlert" role="alert" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <circle cx="12" cy="12" r="8.7" stroke="currentColor" stroke-width="1.7"/>
+                      <path d="M12 7.6v5.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                      <circle cx="12" cy="16.3" r="1.05" fill="currentColor"/>
+                    </svg>
+                    <span id="reportQueryAlertText"></span>
+                  </div>
+                </form>
+
+                <div class="report-query-result" id="reportQueryResult" hidden>
+                  <div class="query-result-head">
+                    <span class="report-module">CASE_STATUS // 查询结果</span>
+                    <span class="query-status" id="queryStatusBadge">未处理</span>
+                  </div>
+                  <dl class="report-query-facts">
+                    <div>
+                      <dt>举报编号</dt>
+                      <dd class="mono" id="queryResultId">—</dd>
+                    </div>
+                    <div>
+                      <dt>被举报人</dt>
+                      <dd id="queryResultReportedId">—</dd>
+                    </div>
+                    <div>
+                      <dt>处理情况</dt>
+                      <dd id="queryResultStatus">未处理</dd>
+                    </div>
+                    <div id="queryHandlerRow" hidden>
+                      <dt>处理人</dt>
+                      <dd id="queryResultHandler">—</dd>
+                    </div>
+                    <div id="queryResultRow" hidden>
+                      <dt>处理详情</dt>
+                      <dd id="queryResultResult">—</dd>
+                    </div>
+                    <div>
+                      <dt>提交时间</dt>
+                      <dd id="queryResultCreated">—</dd>
+                    </div>
+                  </dl>
+                  <div class="report-query-details">
+                    <span>举报详情</span>
+                    <p id="queryResultDetails">—</p>
+                  </div>
+                </div>
+              </div>
+
+              <div id="reportMineView" hidden>
+                <div class="auth-head">
+                  <div>
+                    <p class="auth-kicker">MY_REPORTS // 我的举报记录</p>
+                    <h2>我的举报</h2>
+                    <p class="auth-sub">这里只显示当前登录成员提交的举报记录，可查看完整编号、被举报人、处理情况和详情。</p>
+                  </div>
+                  <span class="auth-step" aria-hidden="true">M</span>
+                </div>
+
+                <div class="report-mine-login" id="reportMineLogin" hidden>
+                  <p>登录后才能查看你提交的举报记录。</p>
+                  <a class="btn btn-primary" href="login.html?next=report.html">
+                    <span>前往成员入口登录</span>
+                    <svg class="arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M5 12h13.5M13 6.5l5.5 5.5L13 17.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </a>
+                </div>
+
+                <div class="report-mine-loading report-loading" id="reportMineLoading" hidden>
+                  <span class="report-loader" aria-hidden="true"></span>
+                  <span>正在读取举报记录…</span>
+                </div>
+
+                <div class="form-alert report-alert" id="reportMineAlert" role="alert" hidden>
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.7" stroke="currentColor" stroke-width="1.7"/>
+                    <path d="M12 7.6v5.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                    <circle cx="12" cy="16.3" r="1.05" fill="currentColor"/>
+                  </svg>
+                  <span id="reportMineAlertText"></span>
+                </div>
+
+                <div class="report-mine-list" id="reportMineList" hidden></div>
+                <p class="report-mine-empty" id="reportMineEmpty" hidden>还没有提交过举报记录。</p>
+              </div>
+
+              <div id="reportAdminView" hidden>
+                <div class="auth-head">
+                  <div>
+                    <p class="auth-kicker">REPORT_CONSOLE // 举报受理</p>
+                    <h2>举报受理</h2>
+                    <p class="auth-sub">“新的受理”只显示未处理且被举报人为游客或成员的举报；“处理中”显示已经被受理的举报。只有未处理的举报可以被受理。</p>
+                  </div>
+                  <span class="auth-step" aria-hidden="true">A</span>
+                </div>
+
+                <div class="report-admin-tabs" id="adminReportTabs" role="tablist" aria-label="举报受理分类">
+                  <button type="button" class="report-admin-tab is-active" role="tab" aria-selected="true" data-admin-report-tab="new">
+                    新的受理
+                    <span class="report-admin-tab-count" id="adminReportNewCount">0</span>
+                  </button>
+                  <button type="button" class="report-admin-tab" role="tab" aria-selected="false" data-admin-report-tab="processing">
+                    处理中
+                    <span class="report-admin-tab-count" id="adminReportProcessingCount">0</span>
+                  </button>
+                </div>
+
+                <div class="admin-reports-bar">
+                  <span class="admin-reports-count" id="adminReportCount">—</span>
+                  <button type="button" class="btn btn-outline admin-refresh" id="adminReportRefresh">刷新</button>
+                </div>
+
+                <div class="form-alert report-alert" id="adminReportAlert" role="alert" hidden>
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.7" stroke="currentColor" stroke-width="1.7"/>
+                    <path d="M12 7.6v5.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                    <circle cx="12" cy="16.3" r="1.05" fill="currentColor"/>
+                  </svg>
+                  <span id="adminReportAlertText"></span>
+                </div>
+
+                <p class="report-mine-empty" id="adminReportEmpty" hidden>当前没有需要处理的举报。</p>
+                <div class="admin-reports" id="adminReportList" hidden></div>
+              </div>
+
+              <div id="reportAllView" hidden>
+                <div class="auth-head">
+                  <div>
+                    <p class="auth-kicker">ALL_REPORTS // 所有举报</p>
+                    <h2>所有举报</h2>
+                    <p class="auth-sub">仅 5 级权限可见。举报人和被举报人可以点击进入主页。</p>
+                  </div>
+                  <span class="auth-step" aria-hidden="true">ALL</span>
+                </div>
+
+                <div class="report-admin-tabs" id="allReportTabs" role="tablist" aria-label="所有举报分类">
+                  <button type="button" class="report-admin-tab is-active" role="tab" aria-selected="true" data-all-report-tab="pending">
+                    未处理
+                    <span class="report-admin-tab-count" id="allReportPendingCount">0</span>
+                  </button>
+                  <button type="button" class="report-admin-tab" role="tab" aria-selected="false" data-all-report-tab="processing">
+                    处理中
+                    <span class="report-admin-tab-count" id="allReportProcessingCount">0</span>
+                  </button>
+                  <button type="button" class="report-admin-tab" role="tab" aria-selected="false" data-all-report-tab="finalized">
+                    处理完毕和驳回
+                    <span class="report-admin-tab-count" id="allReportFinalizedCount">0</span>
+                  </button>
+                </div>
+
+                <div class="admin-reports-bar">
+                  <span class="admin-reports-count" id="allReportCount">—</span>
+                  <button type="button" class="btn btn-outline admin-refresh" id="allReportRefresh">刷新</button>
+                </div>
+
+                <div class="form-alert report-alert" id="allReportAlert" role="alert" hidden>
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.7" stroke="currentColor" stroke-width="1.7"/>
+                    <path d="M12 7.6v5.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                    <circle cx="12" cy="16.3" r="1.05" fill="currentColor"/>
+                  </svg>
+                  <span id="allReportAlertText"></span>
+                </div>
+
+                <p class="report-mine-empty" id="allReportEmpty" hidden>当前没有举报记录。</p>
+                <div class="admin-reports" id="allReportList" hidden></div>
+              </div>
+            </section>
+          </div>
+
+          <p class="report-footnote"><span>NOTICE</span>举报记录仅用于内部核查，请如实填写。</p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <div>
+          <strong>MilkSec</strong>
+          <span>OS & PL</span>
+        </div>
+      </div>
+      <p class="footer-motto">保持好奇 · 合法授权 · 负责任披露</p>
+      <p class="footer-copy">© 2026 MilkSec · Built for learning, not for breaking things.</p>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <noscript>
+    <div class="noscript">这个页面需要开启 JavaScript 才能提交举报。</div>
+  </noscript>
+
+</template>
+
+<template id="view-profile" data-body-class="">
+
+  <a class="skip-link" href="#memberPage">跳到成员主页</a>
+
+  <div class="scene" aria-hidden="true">
+    <div class="scanlines"></div>
+    <span class="glow-orb orb-a"></span>
+    <span class="glow-orb orb-b"></span>
+    <div class="data-rain data-rain-a">4f 1a c0 ff 7b 2e 91 d4 0a 6c e8 3f 55 b1 0d aa 72 f9 43 1c 8e b6 20 de 63 9a f0 47 11 c5 3b 0e 97 6a 5c d2 84 2b e1 76 9d 04 f3 58 c9 31 a7 4e 62 bd 15 88 06 3a e5 70 9c 12 f8 27</div>
+    <div class="data-rain data-rain-b">c3 09 5e a1 f7 3d 82 6b 14 d9 e0 4a 77 2c b5 98 36 1f 60 ea c8 05 93 4d b0 7a 21 ff 5a d6 8c 13 7e 42 0b f4 a9 35 cb e2 69 1d 86 50 bc 07 9f 3c 71 da 26 4b e6 08</div>
+  </div>
+
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="introduce.html" aria-label="MilkSec 首页">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <span class="brand-text">
+          <strong>MilkSec<span class="brand-cursor" aria-hidden="true">_</span></strong>
+          <small>OS & PL</small>
+        </span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a class="nav-link nav-report" href="report.html">成员作风举报</a>
+        <div class="nav-guest" id="navGuest">
+          <a class="nav-link" href="login.html">登录</a>
+          <a class="nav-link nav-cta" href="login.html?mode=register">加入我们</a>
+        </div>
+        <div class="nav-user" id="navUser" hidden>
+          <a class="nav-user-chip" id="navUserChip" href="index.html" title="修改昵称和头像">
+            <span class="nav-avatar" id="navAvatar" aria-hidden="true">M</span>
+            <span class="nav-username" id="navUsername"></span>
+          </a>
+          <button type="button" class="nav-link nav-logout" id="navLogout">退出</button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main class="member-main">
+    <div class="wrap">
+      <section class="member-page" id="memberPage" aria-live="polite">
+        <div class="report-loading" id="memberLoading">
+          <span class="report-loader" aria-hidden="true"></span>
+          <span>正在读取成员主页…</span>
+        </div>
+
+        <div class="console-error" id="memberError" hidden>
+          <p class="section-kicker">PROFILE_NOT_FOUND / 暂时无法打开</p>
+          <h1>没有找到这个成员主页。</h1>
+          <p id="memberErrorText">这个 UID 还没有对应的成员。</p>
+          <div class="console-error-actions">
+            <a class="btn btn-primary" href="introduce.html">返回官网</a>
+            <a class="btn btn-outline" href="index.html">进入主界面</a>
+          </div>
+        </div>
+
+        <div id="memberContent" hidden>
+          <article class="member-card">
+            <div class="term-bar" aria-hidden="true">
+              <div class="term-dots"><span></span><span></span><span></span></div>
+              <span class="term-title">member_profile :: uid_<span id="memberUidBar">—</span></span>
+              <span class="term-state">PUBLIC</span>
+            </div>
+            <div class="member-card-body">
+              <div class="member-head">
+                <div class="member-avatar-field">
+                  <div class="member-avatar" id="memberAvatar" aria-hidden="true">M</div>
+                  <button type="button" class="member-delete-btn" id="memberDeleteAvatar" data-field="avatar" hidden>删除头像</button>
+                </div>
+                <div class="member-identity">
+                  <p class="section-kicker">MEMBER_PROFILE / 成员主页</p>
+                  <div class="member-name-row">
+                    <h1 id="memberName">—</h1>
+                    <button type="button" class="member-delete-btn" id="memberDeleteName" data-field="displayName" hidden>删除昵称</button>
+                  </div>
+                  <p class="member-meta-line">@<span id="memberUsername">—</span><span class="member-uid">UID <span id="memberUid">—</span></span></p>
+                  <span class="member-role" id="memberRole">游客</span>
+                </div>
+                <button type="button" class="btn btn-outline member-edit-btn" id="memberEditButton" hidden>编辑主页</button>
+              </div>
+
+              <div class="member-bio">
+                <span class="member-label">ABOUT / 个人简介</span>
+                <div class="member-bio-row">
+                  <p id="memberBio">—</p>
+                  <button type="button" class="member-delete-btn" id="memberDeleteBio" data-field="bio" hidden>删除简介</button>
+                </div>
+              </div>
+
+              <div class="member-foot">
+                <span>加入 MilkSec 于 <strong id="memberCreated">—</strong></span>
+                <a class="member-back" href="introduce.html">返回官网 <span aria-hidden="true">→</span></a>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <dialog class="member-delete-dialog" id="memberDeleteDialog" aria-labelledby="memberDeleteTitle">
+    <div class="member-delete-dialog-body">
+      <p class="section-kicker">ADMIN_ACTION / 管理员操作</p>
+      <h2 id="memberDeleteTitle">确认删除？</h2>
+      <p id="memberDeleteText">删除后无法自动恢复。</p>
+      <p class="member-delete-error" id="memberDeleteError" role="alert" hidden></p>
+      <div class="member-delete-actions">
+        <button type="button" class="btn btn-outline" id="memberDeleteCancel">取消</button>
+        <button type="button" class="btn btn-danger" id="memberDeleteConfirm">确认删除</button>
+      </div>
+    </div>
+  </dialog>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <div>
+          <strong>MilkSec</strong>
+          <span>OS & PL</span>
+        </div>
+      </div>
+      <p class="footer-motto">保持好奇 · 合法授权 · 负责任披露</p>
+      <p class="footer-copy">© 2027 MilkSec · Built for learning, not for breaking things.</p>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <noscript>
+    <div class="noscript">这个页面需要开启 JavaScript 才能显示成员主页。</div>
+  </noscript>
+
+</template>
 </body>
 </html>

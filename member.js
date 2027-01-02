@@ -255,5 +255,9 @@
     loadMember();
   }
 
+  window.MilkSecMemberProfile = Object.freeze({
+    reload: loadMember,
+  });
+
   init();
 })();

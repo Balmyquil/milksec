@@ -6,7 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [assets]
 directory = "."
 binding = "ASSETS"
-run_worker_first = ["/api/*", "/", "/index.html", "/app", "/app.html"]
+run_worker_first = ["/*"]
 
 [placement]
 mode = "smart"
