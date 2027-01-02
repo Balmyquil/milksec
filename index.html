@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/styles.css">
   <script src="/api.js" defer></script>
   <script src="/user-chip.js" defer></script>
+  <script src="/member-search.js" defer></script>
   <script src="/spa.js" defer></script>
 </head>
 <body>
@@ -39,16 +40,7 @@
           <small>OS & PL</small>
         </span>
       </a>
-      <div class="topbar-search" id="memberSearch">
-        <span class="topbar-search-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none">
-            <circle cx="10.8" cy="10.8" r="6.2" stroke="currentColor" stroke-width="1.7"/>
-            <path d="m15.5 15.5 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-          </svg>
-        </span>
-        <input id="memberSearchInput" type="search" placeholder="搜索成员：昵称 / UID / UUID / 用户名" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" aria-label="搜索成员" aria-autocomplete="list" aria-controls="memberSearchResults" aria-expanded="false">
-        <ul class="report-user-results topbar-search-results" id="memberSearchResults" role="listbox" aria-label="成员搜索结果" hidden></ul>
-      </div>
+      <div class="topbar-search" data-member-search></div>
       <nav class="nav" aria-label="主导航">
         <a class="nav-link nav-report" href="report.html">成员作风举报</a>
         <div class="nav-user" id="navUser" hidden>
@@ -295,17 +287,44 @@
                   <span class="auth-step" aria-hidden="true">03</span>
                 </div>
                 <form class="admin-form" id="adminBanForm" autocomplete="off">
-                  <div class="field">
-                    <label for="adminBanIdentifier">用户名 / UID / UUID</label>
-                    <input id="adminBanIdentifier" name="identifier" type="text" maxlength="64" placeholder="指定要封禁或解封的账号" required>
+                  <div class="field" id="adminBanField">
+                    <div class="field-top">
+                      <label for="adminBanSearch">被封禁成员</label>
+                      <span class="field-hint">按 UID / 昵称 / 用户名搜索</span>
+                    </div>
+                    <div class="report-user-combo">
+                      <div class="input-wrap">
+                        <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <circle cx="10.8" cy="10.8" r="6.2" stroke="currentColor" stroke-width="1.7"/>
+                          <path d="m15.5 15.5 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                        </svg>
+                        <input id="adminBanSearch" type="text" placeholder="输入 UID、昵称或用户名搜索" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" aria-describedby="adminBanError" aria-autocomplete="list" aria-controls="adminBanSearchResults" aria-expanded="false">
+                      </div>
+                      <div class="report-selected-row" id="adminBanSelectedRow" hidden>
+                        <span id="adminBanSelected"></span>
+                        <button type="button" class="report-user-clear" id="adminBanSearchClear">重新选择</button>
+                      </div>
+                      <ul class="report-user-results" id="adminBanSearchResults" role="listbox" aria-label="成员搜索结果" hidden></ul>
+                    </div>
+                    <input id="adminBanIdentifier" name="identifier" type="hidden">
+                    <p class="field-error" id="adminBanError"></p>
                   </div>
                   <div class="field">
-                    <label for="adminBanUntil">解封时间（留空表示解封）</label>
-                    <input id="adminBanUntil" name="bannedUntil" type="datetime-local">
+                    <label for="adminBanDuration">封禁时长</label>
+                    <div class="admin-field-row">
+                      <input id="adminBanDuration" name="duration" type="number" min="1" step="1" placeholder="例如 7" inputmode="numeric">
+                      <select id="adminBanUnit" name="unit" aria-label="封禁时长单位">
+                        <option value="hours">小时</option>
+                        <option value="days" selected>天</option>
+                      </select>
+                    </div>
                   </div>
-                  <button type="submit" class="btn btn-primary admin-submit" id="adminBanSubmit">更新封禁状态</button>
+                  <div class="admin-ban-actions">
+                    <button type="submit" class="btn btn-danger admin-submit" id="adminBanSubmit" data-ban-action="ban">封禁</button>
+                    <button type="submit" class="btn btn-primary admin-submit" id="adminUnbanSubmit" data-ban-action="unban">解封</button>
+                  </div>
                 </form>
-                <p class="admin-hint">封禁后，该账号在到期前无法登录；已经登录的会话也会立即失效。</p>
+                <p class="admin-hint">封禁需填写时长，最长 365 天；解封不需要时长。封禁后，该账号在到期前无法登录，已经登录的会话也会立即失效。</p>
                 <div class="admin-status" id="adminBanStatus" role="status" hidden></div>
                 <div class="admin-results" id="adminBanResult"></div>
               </section>
@@ -360,6 +379,7 @@
           <small>OS & PL</small>
         </span>
       </a>
+      <div class="topbar-search" data-member-search></div>
       <nav class="nav" aria-label="主导航">
         <a class="nav-link nav-report" href="report.html">成员作风举报</a>
         <a class="nav-link" href="introduce.html">返回官网</a>
@@ -381,7 +401,6 @@
           <ul class="auth-points">
             <li><span>01</span>新成员默认身份为「游客」</li>
             <li><span>02</span>登录成功后进入功能型主界面</li>
-            <li><span>03</span>举报入口统一在顶部导航</li>
           </ul>
           <a class="auth-back" href="introduce.html"><span aria-hidden="true">←</span> 返回官网首页</a>
         </div>
@@ -428,6 +447,21 @@
                     <input id="username" name="username" type="text" placeholder="给自己起个代号" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" required aria-describedby="usernameError">
                   </div>
                   <p class="field-error" id="usernameError"></p>
+                </div>
+
+                <div class="field" id="displayNameField" hidden>
+                  <div class="field-top">
+                    <label for="displayName">昵称</label>
+                    <span class="field-hint">选填 · 最多 24 个字符</span>
+                  </div>
+                  <div class="input-wrap">
+                    <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <circle cx="12" cy="8" r="3.6" stroke="currentColor" stroke-width="1.7"/>
+                      <path d="M5 19.2c.8-3.5 3.5-5.4 7-5.4s6.2 1.9 7 5.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                    </svg>
+                    <input id="displayName" name="displayName" type="text" placeholder="留空则显示账号名" autocomplete="nickname" maxlength="24" aria-describedby="displayNameError">
+                  </div>
+                  <p class="field-error" id="displayNameError"></p>
                 </div>
 
                 <div class="field" id="passwordField">
@@ -542,6 +576,7 @@
         </span>
       </a>
 
+      <div class="topbar-search" data-member-search></div>
       <nav class="nav" aria-label="主导航">
         <div class="nav-links">
           <a href="introduce.html#about">关于</a>
@@ -983,6 +1018,7 @@
           <small>OS & PL</small>
         </span>
       </a>
+      <div class="topbar-search" data-member-search></div>
       <nav class="nav" aria-label="主导航">
         <a class="nav-link nav-report" href="report.html">成员作风举报</a>
         <div class="nav-guest" id="navGuest">
@@ -1048,6 +1084,26 @@
                 <div class="member-bio-row">
                   <p id="memberBio">—</p>
                   <button type="button" class="member-delete-btn" id="memberDeleteBio" data-field="bio" hidden>删除简介</button>
+                </div>
+              </div>
+
+              <div class="member-certs" id="memberCertSection" hidden>
+                <span class="member-label">CERTIFICATIONS / 认证</span>
+                <div class="member-cert-tags" id="memberCertTags" hidden></div>
+                <p class="member-cert-empty" id="memberCertEmpty" hidden>暂无认证。</p>
+                <div class="member-cert-admin" id="memberCertAdmin" hidden>
+                  <div class="member-cert-admin-head">
+                    <span>认证管理</span>
+                    <span class="field-hint">每人最多 3 个</span>
+                  </div>
+                  <form class="member-cert-form" id="memberCertForm" novalidate>
+                    <input id="memberCertInput" type="text" maxlength="24" placeholder="输入认证标签，最多 24 个字" autocomplete="off" aria-label="认证标签">
+                    <button type="submit" class="btn btn-primary" id="memberCertSubmit">添加认证</button>
+                    <button type="button" class="btn btn-outline" id="memberCertCancel" hidden>取消</button>
+                  </form>
+                  <p class="field-error" id="memberCertError" role="alert" hidden></p>
+                  <p class="member-cert-limit" id="memberCertLimit" hidden>已达到最多 3 个认证，可修改或删除已有认证。</p>
+                  <div class="member-cert-admin-list" id="memberCertAdminList"></div>
                 </div>
               </div>
 

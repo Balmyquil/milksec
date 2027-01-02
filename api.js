@@ -139,10 +139,14 @@
     }
   }
 
-  async function register(username, password) {
+  async function register(username, password, displayName) {
+    const body = { username, password };
+    if (typeof displayName === "string" && displayName.trim()) {
+      body.displayName = displayName.trim();
+    }
     const data = await request("/register", {
       method: "POST",
-      body: { username, password },
+      body,
     });
     if (data.user) cacheAccount(data.user);
     return data.user;
@@ -224,10 +228,14 @@
     return data.user;
   }
 
-  async function adminBan(identifier, bannedUntil) {
+  async function adminBan(identifier, duration, unit) {
     const data = await request("/admin-ban", {
       method: "POST",
-      body: { identifier, bannedUntil: bannedUntil || null },
+      body: {
+        identifier,
+        duration: duration == null || duration === "" ? null : duration,
+        unit: unit || "hours",
+      },
     });
     return data.account;
   }
@@ -246,6 +254,30 @@
     const data = await request("/admin-clear-profile", {
       method: "POST",
       body: { uid, field },
+    });
+    return data.member;
+  }
+
+  async function adminAddCertification(uid, label) {
+    const data = await request("/admin-certification", {
+      method: "POST",
+      body: { action: "add", uid, label },
+    });
+    return data.member;
+  }
+
+  async function adminUpdateCertification(uid, id, label) {
+    const data = await request("/admin-certification", {
+      method: "POST",
+      body: { action: "update", uid, id, label },
+    });
+    return data.member;
+  }
+
+  async function adminDeleteCertification(uid, id) {
+    const data = await request("/admin-certification", {
+      method: "POST",
+      body: { action: "delete", uid, id },
     });
     return data.member;
   }
@@ -298,6 +330,9 @@
     adminPendingReports,
     getAllReports,
     adminClearProfile,
+    adminAddCertification,
+    adminUpdateCertification,
+    adminDeleteCertification,
     adminAcceptReport,
     adminFinalizeReport,
     redeemCdk,

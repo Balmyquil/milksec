@@ -115,6 +115,12 @@
     }
 
     root.replaceChildren(entry.wrap);
+    if (
+      window.MilkSecMemberSearch &&
+      typeof window.MilkSecMemberSearch.mountAll === "function"
+    ) {
+      window.MilkSecMemberSearch.mountAll();
+    }
     document.body.className = entry.def.bodyClass || "";
     current = { name: route.name, uid: route.uid || null };
     if (isNew) document.title = entry.def.title;

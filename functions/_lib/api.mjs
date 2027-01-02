@@ -624,7 +624,24 @@ function validateCredentials(input, mode) {
 /* -------------------------------------------------------------------------- */
 
 async function register(request) {
-  const input = validateCredentials(await readJson(request), "register");
+  const rawInput = await readJson(request);
+  const input = validateCredentials(rawInput, "register");
+  let displayName = null;
+  if (rawInput.displayName !== undefined && rawInput.displayName !== null) {
+    if (typeof rawInput.displayName !== "string") {
+      throw new ApiError(400, "昵称格式不正确。", "VALIDATION");
+    }
+    const cleaned = Array.from(
+      rawInput.displayName
+        .replace(/[\u0000-\u001f\u007f]/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+    );
+    if (cleaned.length > 24) {
+      throw new ApiError(400, "昵称不能超过 24 个字符。", "VALIDATION");
+    }
+    displayName = cleaned.join("") || null;
+  }
   const result = await rpc("create_member_account", {
     p_username: input.username,
     p_password: input.password,
@@ -647,7 +664,20 @@ async function register(request) {
     throw new ApiError(503, MESSAGES.service, "SERVICE_UNAVAILABLE");
   }
 
-  const account = await loadAccountById(row.id);
+  let account = await loadAccountById(row.id);
+  if (displayName) {
+    const patchResult = await rest(
+      `accounts?id=eq.${encodeFilterValue(account.id)}&select=${ACCOUNT_SELECT}`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: { display_name: displayName },
+      }
+    );
+    const patchedRows = must(patchResult, "update registration display name");
+    const patched = Array.isArray(patchedRows) ? patchedRows[0] : null;
+    if (patched && patched.id) account = patched;
+  }
   const [token, role] = await Promise.all([
     createSession(account.id),
     loadRole(account.id),
@@ -843,7 +873,28 @@ async function updateProfile(request) {
   return json({ user: userFromRow(row, user.roleLevel) }, 200);
 }
 
-function memberFromRow(row, role) {
+function certificationFromRow(row) {
+  return {
+    id: row && row.id != null ? String(row.id) : "",
+    label: row && row.label != null ? String(row.label) : "",
+  };
+}
+
+async function loadCertifications(userId) {
+  const safeUserId = requireUuid(userId, "certifications user");
+  const result = await rest(
+    `certifications?user_id=eq.${encodeFilterValue(safeUserId)}&select=id,label&order=created_at.asc`
+  );
+  if (!result.ok) {
+    // 认证表迁移尚未执行时，公开主页仍可正常显示，只是没有认证标签。
+    console.error(`[MilkSec API] read certifications failed (${result.status})`);
+    return [];
+  }
+  const rows = Array.isArray(result.data) ? result.data : [];
+  return rows.map(certificationFromRow);
+}
+
+function memberFromRow(row, role, certifications) {
   const info = roleDefinition(role);
   return {
     uid: row.uid == null ? null : String(row.uid),
@@ -855,6 +906,7 @@ function memberFromRow(row, role) {
     roleLevel: info.level,
     roleKey: info.key,
     createdAt: row.created_at || null,
+    certifications: Array.isArray(certifications) ? certifications : [],
   };
 }
 
@@ -873,7 +925,8 @@ async function memberProfile(request) {
     throw new ApiError(404, "没有找到这个成员主页。", "MEMBER_NOT_FOUND");
   }
   const role = await loadRole(row.id);
-  return json({ member: memberFromRow(row, role) }, 200, publicCorsHeaders(request));
+  const certifications = await loadCertifications(row.id);
+  return json({ member: memberFromRow(row, role, certifications) }, 200, publicCorsHeaders(request));
 }
 
 function publicMemberOptionFromRow(row) {
@@ -1046,11 +1099,98 @@ function allReportFromRow(row) {
   };
 }
 
+async function adminPendingReportsFallback(admin) {
+  // 不依赖 RPC 和 accepted_by 列：先按状态读取，失败时读取全部举报再在内存中筛选。
+  let result = await rest(
+    "reports?status=in.(0,1)&select=*&order=created_at.desc&limit=500"
+  );
+  if (!result.ok) {
+    result = await rest("reports?select=*&order=created_at.desc&limit=500");
+  }
+  const rows = must(result, "read pending reports fallback");
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) return [];
+  const adminId = String(admin.id || "");
+  const adminName = adminHandlerName(admin);
+
+  const reportedIds = Array.from(
+    new Set(
+      list
+        .map((row) => String(row.reported_id || ""))
+        .filter((id) => UUID_RE.test(id))
+    )
+  );
+  const accountsById = new Map();
+  const rolesById = new Map();
+  if (reportedIds.length) {
+    const accountResult = await rest(
+      `accounts?id=in.(${reportedIds.join(",")})&select=*`
+    );
+    if (accountResult.ok) {
+      (Array.isArray(accountResult.data) ? accountResult.data : []).forEach((account) => {
+        accountsById.set(String(account.id), account);
+      });
+    } else {
+      console.error(`[MilkSec API] read pending report accounts failed (${accountResult.status})`);
+    }
+
+    const roleResult = await rest(
+      `user_roles?user_id=in.(${reportedIds.join(",")})&select=*`
+    );
+    if (roleResult.ok) {
+      (Array.isArray(roleResult.data) ? roleResult.data : []).forEach((role) => {
+        rolesById.set(String(role.user_id), role.role);
+      });
+    } else {
+      console.error(`[MilkSec API] read pending report roles failed (${roleResult.status})`);
+    }
+  }
+
+  function isOwnProcessing(row) {
+    if (row.accepted_by !== undefined && row.accepted_by !== null) {
+      return String(row.accepted_by) === adminId;
+    }
+    return String(row.handler || "").trim() === adminName;
+  }
+
+  return list
+    .filter((row) => {
+      const status = reportStatusFromRow(row);
+      if (status === 1) {
+        return isOwnProcessing(row);
+      }
+      if (status !== 0) return false;
+      const roleLevel = parseRoleLevel(rolesById.get(String(row.reported_id)) || "");
+      return roleLevel <= 1;
+    })
+    .map((row) => {
+      const account = accountsById.get(String(row.reported_id)) || {};
+      return {
+        ...row,
+        reported_username: account.username == null ? "" : account.username,
+        reported_display_name:
+          account.display_name == null ? "" : account.display_name,
+        reported_uid: account.uid == null ? null : account.uid,
+        reported_role: rolesById.get(String(row.reported_id)) || "游客",
+        accepted_by:
+          row.accepted_by == null && reportStatusFromRow(row) === 1
+            ? admin.id
+            : row.accepted_by,
+      };
+    });
+}
+
 async function adminPendingReports(request) {
   const admin = await requireAdmin(request);
   const result = await rpc("admin_pending_reports", { p_user_id: admin.id });
-  if (!result.ok) must(result, "admin pending reports");
-  const rows = Array.isArray(result.data) ? result.data : [];
+  if (result.ok) {
+    const rows = Array.isArray(result.data) ? result.data : [];
+    return json({ reports: rows.map(adminPendingReportFromRow) }, 200);
+  }
+  console.error(
+    `[MilkSec API] admin_pending_reports RPC failed (${result.status}); using REST fallback`
+  );
+  const rows = await adminPendingReportsFallback(admin);
   return json({ reports: rows.map(adminPendingReportFromRow) }, 200);
 }
 
@@ -1071,6 +1211,99 @@ function adminHandlerName(admin) {
   return (admin && (admin.displayName || admin.username)) || DEFAULT_HANDLER;
 }
 
+function isRpcUnavailable(result) {
+  const code = result && result.data && result.data.code;
+  return Boolean(result && (result.status === 404 || result.status === 400 || code === "PGRST202"));
+}
+
+async function adminAcceptReportFallback(admin, reportId) {
+  const read = await rest(
+    `reports?id=eq.${encodeFilterValue(reportId)}&select=*&limit=1`
+  );
+  const rows = must(read, "read report for accept fallback");
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) {
+    throw new ApiError(404, "没有查到这条举报记录。", "REPORT_NOT_FOUND");
+  }
+  if (reportStatusFromRow(row) !== 0) {
+    throw new ApiError(409, "这条举报当前不能受理。", "REPORT_STATE");
+  }
+  const reportedId = String(row.reported_id || "");
+  if (!UUID_RE.test(reportedId)) {
+    throw new ApiError(409, "这条举报当前不能受理。", "REPORT_STATE");
+  }
+  const reportedRole = await loadRole(reportedId);
+  if (reportedRole > 1) {
+    throw new ApiError(409, "这条举报当前不能受理。", "REPORT_STATE");
+  }
+  const handler = adminHandlerName(admin);
+  let updated = await rest(
+    `reports?id=eq.${encodeFilterValue(reportId)}&status=eq.0&select=*`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: { status: 1, handler, accepted_by: admin.id },
+    }
+  );
+  if (!updated.ok && updated.status === 400) {
+    // 兼容没有 accepted_by 列的旧 reports 表。
+    updated = await rest(
+      `reports?id=eq.${encodeFilterValue(reportId)}&status=eq.0&select=*`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: { status: 1, handler },
+      }
+    );
+  }
+  const updatedRows = must(updated, "accept report fallback");
+  const next = Array.isArray(updatedRows) ? updatedRows[0] : null;
+  if (!next || !next.id) {
+    throw new ApiError(409, "这条举报已被其他管理员受理，或状态已经变化。", "REPORT_STATE");
+  }
+  return next;
+}
+
+async function adminFinalizeReportFallback(admin, reportId, action, resultText) {
+  const read = await rest(
+    `reports?id=eq.${encodeFilterValue(reportId)}&select=*&limit=1`
+  );
+  const rows = must(read, "read report for finalize fallback");
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) {
+    throw new ApiError(404, "没有查到这条举报记录。", "REPORT_NOT_FOUND");
+  }
+  const handler = adminHandlerName(admin);
+  const hasAcceptedBy = row.accepted_by !== undefined && row.accepted_by !== null;
+  const isOwn = hasAcceptedBy
+    ? String(row.accepted_by) === String(admin.id)
+    : String(row.handler || "").trim() === handler;
+  if (reportStatusFromRow(row) !== 1 || !isOwn) {
+    throw new ApiError(409, "这条举报当前不能处理，或不是由你受理的。", "REPORT_STATE");
+  }
+  const ownFilter = hasAcceptedBy
+    ? `accepted_by=eq.${encodeFilterValue(admin.id)}`
+    : `handler=eq.${encodeFilterValue(handler)}`;
+  const updated = await rest(
+    `reports?id=eq.${encodeFilterValue(reportId)}&status=eq.1&${ownFilter}&select=*`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: {
+        status: action === "complete" ? 2 : 3,
+        handler,
+        result: resultText,
+      },
+    }
+  );
+  const updatedRows = must(updated, "finalize report fallback");
+  const next = Array.isArray(updatedRows) ? updatedRows[0] : null;
+  if (!next || !next.id) {
+    throw new ApiError(409, "这条举报已经不能处理，或状态已经变化。", "REPORT_STATE");
+  }
+  return next;
+}
+
 async function adminAcceptReport(request) {
   const admin = await requireAdmin(request);
   const input = await readJson(request);
@@ -1084,6 +1317,13 @@ async function adminAcceptReport(request) {
     p_handler: adminHandlerName(admin),
   });
   if (!result.ok) {
+    if (isRpcUnavailable(result)) {
+      console.error(
+        `[MilkSec API] admin_accept_report RPC failed (${result.status}); using REST fallback`
+      );
+      const row = await adminAcceptReportFallback(admin, reportId);
+      return json({ report: { ...reportFromRow(row), acceptedBy: admin.id } }, 200);
+    }
     const dbCode = result.data && result.data.code;
     const dbMessage = result.data && result.data.message;
     if (dbCode === "P0001") {
@@ -1121,6 +1361,13 @@ async function adminFinalizeReport(request) {
     p_result: result,
   });
   if (!resultRpc.ok) {
+    if (isRpcUnavailable(resultRpc)) {
+      console.error(
+        `[MilkSec API] admin_finalize_report RPC failed (${resultRpc.status}); using REST fallback`
+      );
+      const row = await adminFinalizeReportFallback(admin, reportId, action, result);
+      return json({ report: reportFromRow(row) }, 200);
+    }
     const dbCode = resultRpc.data && resultRpc.data.code;
     const dbMessage = resultRpc.data && resultRpc.data.message;
     if (dbCode === "P0001") {
@@ -1183,7 +1430,105 @@ async function adminClearProfile(request) {
     await deleteAvatarObject(row.avatar_url);
   }
   const role = await loadRole(nextRow.id);
-  return json({ member: memberFromRow(nextRow, role) }, 200);
+  const certifications = await loadCertifications(nextRow.id);
+  return json({ member: memberFromRow(nextRow, role, certifications) }, 200);
+}
+
+function cleanCertificationLabel(value) {
+  if (typeof value !== "string") {
+    throw new ApiError(400, "认证标签格式不正确。", "VALIDATION");
+  }
+  const cleaned = Array.from(
+    value
+      .replace(/[\u0000-\u001f\u007f]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
+  if (!cleaned.length) {
+    throw new ApiError(400, "认证标签不能为空。", "VALIDATION");
+  }
+  if (cleaned.length > 24) {
+    throw new ApiError(400, "认证标签不能超过 24 个字符。", "VALIDATION");
+  }
+  return cleaned.join("");
+}
+
+async function adminCertification(request) {
+  const admin = await requireRoleLevel(request, 4, "需要 4 级权限。");
+  const input = await readJson(request);
+  const action = String(input.action || "");
+  const uid = String(input.uid == null ? "" : input.uid).trim();
+  if (!/^[1-9][0-9]{0,18}$/.test(uid)) {
+    throw new ApiError(400, "成员 UID 格式不正确。", "VALIDATION");
+  }
+  const found = await rest(
+    `accounts?uid=eq.${encodeFilterValue(uid)}&select=${ACCOUNT_SELECT}&limit=1`
+  );
+  const foundRows = must(found, "find member for certification");
+  const row = Array.isArray(foundRows) ? foundRows[0] : null;
+  if (!row) {
+    throw new ApiError(404, "没有找到这个成员主页。", "MEMBER_NOT_FOUND");
+  }
+  const userId = requireUuid(row.id, "certification user");
+  const certId =
+    action === "update" || action === "delete"
+      ? requireUuid(String(input.id || "").trim(), "certification id")
+      : null;
+
+  if (action === "add") {
+    const label = cleanCertificationLabel(input.label);
+    const existing = await loadCertifications(userId);
+    if (existing.length >= 3) {
+      throw new ApiError(409, "每位成员最多只能有 3 个认证。", "CERTIFICATION_LIMIT");
+    }
+    const result = await rest("certifications", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: [{ user_id: userId, label, created_by: admin.id }],
+    });
+    if (!result.ok) {
+      if (result.data && result.data.code === "P0001") {
+        throw new ApiError(
+          409,
+          String(result.data.message || "每位成员最多只能有 3 个认证。"),
+          "CERTIFICATION_LIMIT"
+        );
+      }
+      must(result, "add certification");
+    }
+  } else if (action === "update" || action === "delete") {
+    const owned = await rest(
+      `certifications?id=eq.${encodeFilterValue(certId)}&user_id=eq.${encodeFilterValue(userId)}&select=id&limit=1`
+    );
+    const ownedRows = must(owned, "find certification");
+    if (!Array.isArray(ownedRows) || !ownedRows[0]) {
+      throw new ApiError(404, "没有找到这个认证。", "CERTIFICATION_NOT_FOUND");
+    }
+    if (action === "update") {
+      const label = cleanCertificationLabel(input.label);
+      const updated = await rest(
+        `certifications?id=eq.${encodeFilterValue(certId)}&select=id,label`,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=representation" },
+          body: { label, updated_at: new Date().toISOString() },
+        }
+      );
+      must(updated, "update certification");
+    } else {
+      const deleted = await rest(
+        `certifications?id=eq.${encodeFilterValue(certId)}`,
+        { method: "DELETE", headers: { Prefer: "return=minimal" } }
+      );
+      must(deleted, "delete certification");
+    }
+  } else {
+    throw new ApiError(400, "不支持的认证操作。", "VALIDATION");
+  }
+
+  const role = await loadRole(row.id);
+  const certifications = await loadCertifications(row.id);
+  return json({ member: memberFromRow(row, role, certifications) }, 200);
 }
 
 function cleanNickname(value) {
@@ -1272,10 +1617,40 @@ async function adminSetBan(request) {
   const input = await readJson(request);
   const target = await findAccountForBan(input.identifier);
   const targetId = requireUuid(target.id, "ban target");
+  if (targetId === admin.id) {
+    throw new ApiError(400, "不能封禁或解封当前登录的管理员账号。", "VALIDATION");
+  }
+  const targetRoleLevel = await loadRole(targetId);
+  if (targetRoleLevel >= admin.roleLevel) {
+    throw new ApiError(403, "只能封禁或解封权限低于自己的账号。", "FORBIDDEN");
+  }
 
   let bannedUntil = null;
-  const rawUntil = input.bannedUntil;
-  if (rawUntil !== null && rawUntil !== undefined && String(rawUntil).trim() !== "") {
+  const hasDuration =
+    input.duration !== null &&
+    input.duration !== undefined &&
+    String(input.duration).trim() !== "";
+  if (hasDuration) {
+    if (typeof input.duration === "boolean") {
+      throw new ApiError(400, "封禁时长格式不正确。", "VALIDATION");
+    }
+    const duration = Number(input.duration);
+    const unit = String(input.unit || "hours").trim().toLowerCase();
+    const unitHours = unit === "days" ? 24 : unit === "hours" ? 1 : 0;
+    if (!unitHours) {
+      throw new ApiError(400, "封禁时长单位只能是小时或天。", "VALIDATION");
+    }
+    if (!Number.isFinite(duration) || !Number.isInteger(duration) || duration < 1) {
+      throw new ApiError(400, "封禁时长必须是大于 0 的整数。", "VALIDATION");
+    }
+    const totalHours = duration * unitHours;
+    if (totalHours > 365 * 24) {
+      throw new ApiError(400, "封禁时长不能超过 365 天。", "VALIDATION");
+    }
+    bannedUntil = new Date(Date.now() + totalHours * 60 * 60 * 1000).toISOString();
+  } else if (input.bannedUntil !== null && input.bannedUntil !== undefined && String(input.bannedUntil).trim() !== "") {
+    // 兼容旧版前端（缓存中的旧 JS 仍可能提交解封时间）。
+    const rawUntil = input.bannedUntil;
     const timestamp = Date.parse(String(rawUntil));
     if (!Number.isFinite(timestamp)) {
       throw new ApiError(400, "封禁到期时间格式不正确。", "VALIDATION");
@@ -1285,10 +1660,6 @@ async function adminSetBan(request) {
     }
     bannedUntil = new Date(timestamp).toISOString();
   }
-  if (targetId === admin.id && bannedUntil) {
-    throw new ApiError(400, "不能封禁当前登录的管理员账号。", "VALIDATION");
-  }
-
   const result = await rest(
     `accounts?id=eq.${encodeFilterValue(targetId)}&select=${ACCOUNT_SELECT}`,
     {
@@ -1528,6 +1899,10 @@ async function handleRequest(request) {
     if (route === "admin-clear-profile") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
       return await adminClearProfile(request);
+    }
+    if (route === "admin-certification") {
+      if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");
+      return await adminCertification(request);
     }
     if (route === "admin-accept-report") {
       if (method !== "POST") throw new ApiError(405, "请求方式不支持。", "METHOD_NOT_ALLOWED");

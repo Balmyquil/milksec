@@ -39,8 +39,16 @@
     adminRegisterSubmit: document.getElementById("adminRegisterSubmit"),
     adminRegisterStatus: document.getElementById("adminRegisterStatus"),
     adminBanForm: document.getElementById("adminBanForm"),
+    adminBanField: document.getElementById("adminBanField"),
+    adminBanSearch: document.getElementById("adminBanSearch"),
+    adminBanSearchResults: document.getElementById("adminBanSearchResults"),
+    adminBanSelectedRow: document.getElementById("adminBanSelectedRow"),
+    adminBanSelected: document.getElementById("adminBanSelected"),
+    adminBanSearchClear: document.getElementById("adminBanSearchClear"),
+    adminBanError: document.getElementById("adminBanError"),
     adminBanIdentifier: document.getElementById("adminBanIdentifier"),
-    adminBanUntil: document.getElementById("adminBanUntil"),
+    adminBanDuration: document.getElementById("adminBanDuration"),
+    adminBanUnit: document.getElementById("adminBanUnit"),
     adminBanSubmit: document.getElementById("adminBanSubmit"),
     adminBanStatus: document.getElementById("adminBanStatus"),
     adminBanResult: document.getElementById("adminBanResult"),
@@ -66,6 +74,10 @@
     memberSearchTimer: null,
     memberSearchSeq: 0,
     memberSearchResults: [],
+    banSearchTimer: null,
+    banSearchSeq: 0,
+    banSearchResults: [],
+    banSelectedMember: null,
   };
 
   let toastTimer = null;
@@ -313,7 +325,7 @@
 
   function setFormBusy(form, busy) {
     if (!form) return;
-    Array.from(form.querySelectorAll("input, button")).forEach(function (node) {
+    Array.from(form.querySelectorAll("input, select, button")).forEach(function (node) {
       node.disabled = busy;
     });
     form.classList.toggle("is-busy", busy);
@@ -471,31 +483,242 @@
       });
   }
 
-  function handleAdminBan(event) {
-    event.preventDefault();
-    const identifier = el.adminBanIdentifier.value.trim();
-    if (!identifier) {
-      setAdminStatus(el.adminBanStatus, "请填写用户名、UID 或 UUID。", "error");
+  function banMemberLabel(member) {
+    const name = member.displayName || member.username || "成员";
+    return name + "（@" + member.username + " · UID " + (member.uid || "—") + "）";
+  }
+
+  function clearBanSearchError() {
+    if (!el.adminBanField || !el.adminBanError || !el.adminBanSearch) return;
+    el.adminBanField.classList.remove("has-error");
+    el.adminBanError.textContent = "";
+    el.adminBanSearch.removeAttribute("aria-invalid");
+  }
+
+  function setBanSearchError(message) {
+    if (!el.adminBanField || !el.adminBanError || !el.adminBanSearch) return;
+    el.adminBanField.classList.add("has-error");
+    el.adminBanError.textContent = message;
+    el.adminBanSearch.setAttribute("aria-invalid", "true");
+  }
+
+  function hideBanSearchResults() {
+    if (!el.adminBanSearchResults || !el.adminBanSearch) return;
+    el.adminBanSearchResults.hidden = true;
+    el.adminBanSearchResults.replaceChildren();
+    el.adminBanSearch.setAttribute("aria-expanded", "false");
+  }
+
+  function showBanSearchMessage(message) {
+    if (!el.adminBanSearchResults || !el.adminBanSearch) return;
+    const item = document.createElement("li");
+    item.className = "report-user-empty";
+    item.textContent = message;
+    el.adminBanSearchResults.replaceChildren(item);
+    el.adminBanSearchResults.hidden = false;
+    el.adminBanSearch.setAttribute("aria-expanded", "true");
+  }
+
+  function resetBanSearch() {
+    state.banSearchSeq += 1;
+    window.clearTimeout(state.banSearchTimer);
+    state.banSearchTimer = null;
+    state.banSearchResults = [];
+    state.banSelectedMember = null;
+    if (el.adminBanIdentifier) el.adminBanIdentifier.value = "";
+    if (el.adminBanSearch) el.adminBanSearch.value = "";
+    if (el.adminBanSelectedRow) el.adminBanSelectedRow.hidden = true;
+    if (el.adminBanSelected) el.adminBanSelected.textContent = "";
+    hideBanSearchResults();
+    clearBanSearchError();
+  }
+
+  function renderBanSearchResults(accounts) {
+    if (!el.adminBanSearchResults) return;
+    if (!accounts.length) {
+      showBanSearchMessage("没有找到匹配的成员。");
       return;
     }
-    let bannedUntil = null;
-    const rawUntil = el.adminBanUntil.value;
-    if (rawUntil) {
-      const date = new Date(rawUntil);
-      if (Number.isNaN(date.getTime())) {
-        setAdminStatus(el.adminBanStatus, "解封时间格式不正确。", "error");
-        return;
-      }
-      if (date.getTime() <= Date.now()) {
-        setAdminStatus(el.adminBanStatus, "解封时间必须晚于当前时间。", "error");
-        return;
-      }
-      bannedUntil = date.toISOString();
+    const fragment = document.createDocumentFragment();
+    accounts.forEach(function (member) {
+      const item = document.createElement("li");
+      item.setAttribute("role", "option");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "report-user-option";
+      button.setAttribute("data-ban-member-id", member.id || "");
+
+      const avatar = document.createElement("span");
+      avatar.className = "report-user-avatar";
+      avatar.setAttribute("aria-hidden", "true");
+      applyAvatarVisual(avatar, member.displayName || member.username || "M", member.avatarUrl);
+
+      const main = document.createElement("span");
+      main.className = "report-user-main";
+      const name = document.createElement("span");
+      name.className = "report-user-name";
+      name.textContent = member.displayName || member.username || "成员";
+      const meta = document.createElement("span");
+      meta.className = "report-user-meta";
+      meta.textContent =
+        "@" + member.username + " · UID " + (member.uid || "—") +
+        (member.isBanned ? " · 已封禁" : "");
+      main.append(name, meta);
+
+      const role = document.createElement("span");
+      role.className = "report-user-role";
+      role.textContent = member.role || "游客";
+
+      button.append(avatar, main, role);
+      item.appendChild(button);
+      fragment.appendChild(item);
+    });
+    el.adminBanSearchResults.replaceChildren(fragment);
+    el.adminBanSearchResults.hidden = false;
+    el.adminBanSearch.setAttribute("aria-expanded", "true");
+  }
+
+  function selectBanMember(member) {
+    state.banSelectedMember = member;
+    el.adminBanIdentifier.value = member.id || "";
+    el.adminBanSearch.value = banMemberLabel(member);
+    el.adminBanSelected.textContent =
+      "已选择：" + banMemberLabel(member) + " · " + (member.role || "游客") +
+      (member.isBanned ? " · 已封禁" : "");
+    el.adminBanSelectedRow.hidden = false;
+    hideBanSearchResults();
+    clearBanSearchError();
+    setAdminStatus(el.adminBanStatus, "", "");
+  }
+
+  function searchBanMembers(query) {
+    if (typeof AuthAPI === "undefined" || typeof AuthAPI.adminSearch !== "function") {
+      setBanSearchError("成员搜索功能还没有加载好，请刷新页面后再试。");
+      return;
     }
-    setAdminStatus(el.adminBanStatus, "正在更新封禁状态…", "");
+    const seq = ++state.banSearchSeq;
+    showBanSearchMessage("正在搜索…");
+    Promise.resolve(AuthAPI.adminSearch(query))
+      .then(function (accounts) {
+        if (seq !== state.banSearchSeq) return;
+        state.banSearchResults = Array.isArray(accounts) ? accounts : [];
+        renderBanSearchResults(state.banSearchResults);
+      })
+      .catch(function (error) {
+        if (seq !== state.banSearchSeq) return;
+        state.banSearchResults = [];
+        hideBanSearchResults();
+        if (error && error.code === "UNAUTHENTICATED") {
+          window.location.replace("login.html?next=index.html");
+          return;
+        }
+        const message = error && error.message ? error.message : "搜索成员失败，请稍后重试。";
+        setBanSearchError(message);
+      });
+  }
+
+  function handleBanSearchInput() {
+    if (!el.adminBanSearch) return;
+    clearBanSearchError();
+    window.clearTimeout(state.banSearchTimer);
+    state.banSearchSeq += 1;
+    if (state.banSelectedMember) {
+      state.banSelectedMember = null;
+      el.adminBanIdentifier.value = "";
+      el.adminBanSelectedRow.hidden = true;
+      el.adminBanSelected.textContent = "";
+    }
+    const query = el.adminBanSearch.value.trim();
+    if (!query) {
+      state.banSearchResults = [];
+      hideBanSearchResults();
+      return;
+    }
+    showBanSearchMessage("正在搜索…");
+    state.banSearchTimer = window.setTimeout(function () {
+      searchBanMembers(query);
+    }, 220);
+  }
+
+  function handleBanSearchResultClick(event) {
+    const button = event.target.closest("[data-ban-member-id]");
+    if (!button) return;
+    const member = state.banSearchResults.find(function (item) {
+      return item.id === button.getAttribute("data-ban-member-id");
+    });
+    if (member) selectBanMember(member);
+  }
+
+  function handleBanSearchKeydown(event) {
+    const first = el.adminBanSearchResults.querySelector("[data-ban-member-id]");
+    if (event.key === "Escape") {
+      hideBanSearchResults();
+      return;
+    }
+    if (event.key === "ArrowDown" && first) {
+      event.preventDefault();
+      first.focus();
+      return;
+    }
+    if (event.key === "Enter" && first && !el.adminBanSearchResults.hidden) {
+      event.preventDefault();
+      first.click();
+    }
+  }
+
+  function handleBanSearchClear() {
+    resetBanSearch();
+    el.adminBanSearch.focus();
+  }
+
+  function handleAdminBan(event) {
+    event.preventDefault();
+    const action =
+      event.submitter && event.submitter.getAttribute("data-ban-action") === "unban"
+        ? "unban"
+        : "ban";
+    const identifier = el.adminBanIdentifier.value.trim();
+    if (!identifier || !state.banSelectedMember) {
+      setAdminStatus(el.adminBanStatus, "请从搜索结果中选择要操作的成员。", "error");
+      setBanSearchError("请从搜索结果中选择要操作的成员。");
+      el.adminBanSearch.focus();
+      return;
+    }
+    if (state.account && identifier === String(state.account.id || "")) {
+      setAdminStatus(el.adminBanStatus, "不能封禁或解封当前登录的管理员账号。", "error");
+      return;
+    }
+    const myLevel = Number(state.account && state.account.roleLevel);
+    const targetLevel = Number(state.banSelectedMember.roleLevel);
+    if (Number.isFinite(myLevel) && Number.isFinite(targetLevel) && targetLevel >= myLevel) {
+      setAdminStatus(el.adminBanStatus, "只能封禁或解封权限低于自己的账号。", "error");
+      return;
+    }
+    const rawDuration = el.adminBanDuration.value.trim();
+    const unit = el.adminBanUnit.value === "days" ? "days" : "hours";
+    let duration = null;
+    if (action === "ban" && !rawDuration) {
+      setAdminStatus(el.adminBanStatus, "请输入封禁时长。", "error");
+      el.adminBanDuration.focus();
+      return;
+    }
+    if (action === "ban") {
+      const value = Number(rawDuration);
+      if (!Number.isFinite(value) || !Number.isInteger(value) || value < 1) {
+        setAdminStatus(el.adminBanStatus, "封禁时长必须是大于 0 的整数。", "error");
+        return;
+      }
+      const totalHours = unit === "days" ? value * 24 : value;
+      if (totalHours > 365 * 24) {
+        setAdminStatus(el.adminBanStatus, "封禁时长不能超过 365 天。", "error");
+        return;
+      }
+      duration = value;
+    }
+    setAdminStatus(el.adminBanStatus, action === "unban" ? "正在解封…" : "正在封禁…", "");
     el.adminBanResult.textContent = "";
     setFormBusy(el.adminBanForm, true);
-    Promise.resolve(AuthAPI.adminBan(identifier, bannedUntil))
+    Promise.resolve(AuthAPI.adminBan(identifier, action === "unban" ? null : duration, unit))
       .then(function (account) {
         setAdminStatus(
           el.adminBanStatus,
@@ -748,6 +971,25 @@
     if (el.adminSearchForm) el.adminSearchForm.addEventListener("submit", handleAdminSearch);
     if (el.adminRegisterForm) el.adminRegisterForm.addEventListener("submit", handleAdminRegister);
     if (el.adminBanForm) el.adminBanForm.addEventListener("submit", handleAdminBan);
+    if (el.adminBanSearch && el.adminBanSearchResults) {
+      el.adminBanSearch.addEventListener("input", handleBanSearchInput);
+      el.adminBanSearch.addEventListener("keydown", handleBanSearchKeydown);
+      el.adminBanSearchResults.addEventListener("click", handleBanSearchResultClick);
+      if (el.adminBanSearchClear) {
+        el.adminBanSearchClear.addEventListener("click", handleBanSearchClear);
+      }
+      el.adminBanSearchResults.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") {
+          hideBanSearchResults();
+          el.adminBanSearch.focus();
+        }
+      });
+      if (el.adminBanField) {
+        document.addEventListener("click", function (event) {
+          if (!el.adminBanField.contains(event.target)) hideBanSearchResults();
+        });
+      }
+    }
     if (el.redeemForm) el.redeemForm.addEventListener("submit", handleRedeemCdk);
     if (el.createCdkButton) el.createCdkButton.addEventListener("click", handleCreateCdk);
     if (el.copyCdkButton) el.copyCdkButton.addEventListener("click", handleCopyCdk);

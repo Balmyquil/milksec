@@ -3,6 +3,7 @@
 
   const USERNAME_MIN = 3;
   const USERNAME_MAX = 24;
+  const DISPLAY_NAME_MAX = 24;
   const PASSWORD_MIN = 6;
   const PASSWORD_MAX = 64;
   const INTERNAL_NEXT = ["index.html", "report.html", "introduce.html"];
@@ -80,6 +81,9 @@
     usernameField: document.getElementById("usernameField"),
     username: document.getElementById("username"),
     usernameError: document.getElementById("usernameError"),
+    displayNameField: document.getElementById("displayNameField"),
+    displayName: document.getElementById("displayName"),
+    displayNameError: document.getElementById("displayNameError"),
     passwordField: document.getElementById("passwordField"),
     password: document.getElementById("password"),
     passwordError: document.getElementById("passwordError"),
@@ -98,6 +102,7 @@
 
   const fields = {
     username: { input: el.username, error: el.usernameError, wrap: el.usernameField },
+    displayName: { input: el.displayName, error: el.displayNameError, wrap: el.displayNameField },
     password: { input: el.password, error: el.passwordError, wrap: el.passwordField },
     confirmPassword: { input: el.confirmPassword, error: el.confirmPasswordError, wrap: el.confirmField },
   };
@@ -194,6 +199,7 @@
   }
 
   function clearSecrets() {
+    el.displayName.value = "";
     el.password.value = "";
     el.confirmPassword.value = "";
     resetPasswordVisibility();
@@ -227,6 +233,8 @@
     el.passwordHint.textContent = copy.passwordHint;
     el.password.autocomplete = state.mode === "register" ? "new-password" : "current-password";
     el.confirmField.hidden = state.mode !== "register";
+    el.displayNameField.hidden = state.mode !== "register";
+    el.displayName.required = false;
     el.confirmPassword.required = state.mode === "register";
     el.switchPrompt.textContent = copy.switchPrompt;
     el.switchButton.textContent = copy.switchLabel;
@@ -254,6 +262,7 @@
     clearFieldErrors();
 
     const username = el.username.value.trim();
+    const displayName = state.mode === "register" ? el.displayName.value.trim() : "";
     const password = el.password.value;
     const confirmPassword = el.confirmPassword.value;
     let firstInvalid = null;
@@ -267,6 +276,11 @@
     } else if (/\s/u.test(username)) {
       setFieldError("username", "账号里不能有空格，换一个吧。");
       firstInvalid = firstInvalid || fields.username.input;
+    }
+
+    if (state.mode === "register" && charLength(displayName) > DISPLAY_NAME_MAX) {
+      setFieldError("displayName", "昵称不能超过 24 个字符。");
+      firstInvalid = firstInvalid || fields.displayName.input;
     }
 
     if (!password) {
@@ -290,7 +304,13 @@
       }
     }
 
-    return { valid: !firstInvalid, username: username, password: password, firstInvalid: firstInvalid };
+    return {
+      valid: !firstInvalid,
+      username: username,
+      displayName: displayName,
+      password: password,
+      firstInvalid: firstInvalid,
+    };
   }
 
   function setLoading(isLoading) {
@@ -299,6 +319,7 @@
     el.submitButton.disabled = disabled;
     el.submitButton.classList.toggle("is-loading", state.loading);
     el.username.disabled = disabled;
+    el.displayName.disabled = disabled;
     el.password.disabled = disabled;
     el.confirmPassword.disabled = disabled;
     el.passwordToggle.disabled = disabled;
@@ -321,7 +342,7 @@
 
     const modeAtSubmit = state.mode;
     const action = modeAtSubmit === "register"
-      ? AuthAPI.register(result.username, result.password)
+      ? AuthAPI.register(result.username, result.password, result.displayName)
       : AuthAPI.login(result.username, result.password);
 
     setLoading(true);

@@ -6,6 +6,7 @@ README.md
 DEPLOY.md
 readme/
 supabase-setup.sql
+supabase-certifications.sql
 .env.example
 .gitignore
 .assetsignore
